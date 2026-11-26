@@ -9,31 +9,58 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 
 data class CurrencyOption(
     val code: String,
     val symbol: String,
-    val label: String
+    val label: String,
+    val isCustom: Boolean = false
 )
 
 object Formatters {
-    val supportedCurrencies: List<CurrencyOption> = listOf(
+    val builtInCurrencies: List<CurrencyOption> = listOf(
         CurrencyOption("USD", "$", "USD ($) - US Dollar"),
         CurrencyOption("INR", "₹", "INR (₹) - Indian Rupee"),
         CurrencyOption("EUR", "€", "EUR (€) - Euro"),
         CurrencyOption("GBP", "£", "GBP (£) - British Pound"),
         CurrencyOption("AED", "AED ", "AED - UAE Dirham"),
+        CurrencyOption("SAR", "SAR ", "SAR - Saudi Riyal"),
         CurrencyOption("CAD", "C$", "CAD (C$) - Canadian Dollar"),
         CurrencyOption("AUD", "A$", "AUD (A$) - Australian Dollar"),
-        CurrencyOption("SAR", "SAR ", "SAR - Saudi Riyal"),
+        CurrencyOption("SGD", "S$", "SGD (S$) - Singapore Dollar"),
+        CurrencyOption("MYR", "RM ", "MYR (RM) - Malaysian Ringgit"),
         CurrencyOption("PKR", "Rs ", "PKR (Rs) - Pakistani Rupee"),
         CurrencyOption("BDT", "৳", "BDT (৳) - Bangladeshi Taka"),
         CurrencyOption("PHP", "₱", "PHP (₱) - Philippine Peso"),
         CurrencyOption("ZAR", "R ", "ZAR (R) - South African Rand"),
         CurrencyOption("NGN", "₦", "NGN (₦) - Nigerian Naira"),
-        CurrencyOption("KES", "KSh ", "KES (KSh) - Kenyan Shilling")
+        CurrencyOption("KES", "KSh ", "KES (KSh) - Kenyan Shilling"),
+        CurrencyOption("JPY", "¥", "JPY (¥) - Japanese Yen"),
+        CurrencyOption("CNY", "¥", "CNY (¥) - Chinese Yuan"),
+        CurrencyOption("CHF", "CHF ", "CHF - Swiss Franc"),
+        CurrencyOption("BRL", "R$", "BRL (R$) - Brazilian Real"),
+        CurrencyOption("MXN", "MX$", "MXN (MX$) - Mexican Peso"),
+        CurrencyOption("IDR", "Rp ", "IDR (Rp) - Indonesian Rupiah")
     )
+
+    private val customCurrencyRegistry = CopyOnWriteArrayList<CurrencyOption>()
+
+    val supportedCurrencies: List<CurrencyOption>
+        get() = allCurrencies()
+
+    fun updateCustomCurrencies(customCurrencies: List<CurrencyOption>) {
+        customCurrencyRegistry.clear()
+        customCurrencyRegistry.addAll(customCurrencies)
+    }
+
+    fun allCurrencies(): List<CurrencyOption> {
+        val merged = LinkedHashMap<String, CurrencyOption>()
+        builtInCurrencies.forEach { merged[it.code.uppercase(Locale.US)] = it }
+        customCurrencyRegistry.forEach { merged[it.code.uppercase(Locale.US)] = it }
+        return merged.values.toList()
+    }
 
     val projectTypes: List<String> = listOf(
         "House",
@@ -75,9 +102,12 @@ object Formatters {
     )
 
     fun symbolFor(currencyCode: String): String {
-        return supportedCurrencies.firstOrNull {
-            it.code.equals(currencyCode, ignoreCase = true)
-        }?.symbol ?: "$currencyCode "
+        val normalized = currencyCode.trim().uppercase(Locale.US)
+        return customCurrencyRegistry.firstOrNull {
+            it.code.equals(normalized, ignoreCase = true)
+        }?.symbol ?: builtInCurrencies.firstOrNull {
+            it.code.equals(normalized, ignoreCase = true)
+        }?.symbol ?: "$normalized "
     }
 
     fun formatCurrency(amount: Double, currencyCode: String = "USD"): String {

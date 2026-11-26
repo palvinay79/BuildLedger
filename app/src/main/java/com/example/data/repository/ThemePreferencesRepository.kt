@@ -8,12 +8,15 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "buildledger_settings")
 
 class ThemePreferencesRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val currencyKey = stringPreferencesKey("preferred_currency")
+    private val localUserIdKey = stringPreferencesKey("active_local_user_id")
 
     val themeMode: Flow<ThemeMode> = context.settingsDataStore.data.map { prefs ->
         when (prefs[themeKey]) {
@@ -23,9 +26,39 @@ class ThemePreferencesRepository(private val context: Context) {
         }
     }
 
+    val preferredCurrency: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[currencyKey]?.takeIf { it.isNotBlank() } ?: "USD"
+    }
+
+    val activeLocalUserId: Flow<String?> = context.settingsDataStore.data.map { prefs ->
+        prefs[localUserIdKey]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun getActiveLocalUserId(): String? = activeLocalUserId.first()
+
+    suspend fun getPreferredCurrency(): String = preferredCurrency.first()
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { prefs ->
             prefs[themeKey] = mode.name
+        }
+    }
+
+    suspend fun setPreferredCurrency(currencyCode: String) {
+        val clean = currencyCode.trim().uppercase()
+        if (clean.isEmpty()) return
+        context.settingsDataStore.edit { prefs ->
+            prefs[currencyKey] = clean
+        }
+    }
+
+    suspend fun setActiveLocalUserId(userId: String?) {
+        context.settingsDataStore.edit { prefs ->
+            if (userId.isNullOrBlank()) {
+                prefs.remove(localUserIdKey)
+            } else {
+                prefs[localUserIdKey] = userId
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ import com.example.data.repository.ConstructionRepository
 import com.example.domain.util.Formatters
 import com.example.ui.components.CategoryChartSlice
 import com.example.ui.components.MonthlyChartPoint
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,8 @@ data class DashboardUiState(
 }
 
 class DashboardViewModel(
-    private val repository: ConstructionRepository
+    private val repository: ConstructionRepository,
+    preferredCurrencyFlow: Flow<String>
 ) : ViewModel() {
 
     private val selectedProjectIdFlow = MutableStateFlow<Long?>(null)
@@ -48,8 +50,9 @@ class DashboardViewModel(
     val uiState: StateFlow<DashboardUiState> = combine(
         repository.observeAllProjects(),
         repository.observeAllExpenses(),
-        selectedProjectIdFlow
-    ) { allProjects, allExpenses, selectedProjectId ->
+        selectedProjectIdFlow,
+        preferredCurrencyFlow
+    ) { allProjects, allExpenses, selectedProjectId, preferredCurrency ->
         val activeProjects = allProjects.filter { !it.isArchived }
         val validSelectedId = selectedProjectId?.takeIf { id -> allProjects.any { it.id == id } }
 
@@ -67,7 +70,11 @@ class DashboardViewModel(
         }
 
         val currencies = scopedProjects.map { it.currencyCode }.distinct()
-        val primaryCurrency = currencies.firstOrNull() ?: "USD"
+        val primaryCurrency = if (validSelectedId != null) {
+            currencies.firstOrNull() ?: preferredCurrency
+        } else {
+            preferredCurrency.ifBlank { currencies.firstOrNull() ?: "USD" }
+        }
         val mixedCurrencies = currencies.size > 1 && validSelectedId == null
 
         val totalBudget = scopedProjects.sumOf { it.estimatedBudget }
@@ -137,11 +144,14 @@ class DashboardViewModel(
     }
 
     companion object {
-        fun factory(repository: ConstructionRepository): ViewModelProvider.Factory =
+        fun factory(
+            repository: ConstructionRepository,
+            preferredCurrencyFlow: Flow<String>
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return DashboardViewModel(repository) as T
+                    return DashboardViewModel(repository, preferredCurrencyFlow) as T
                 }
             }
     }

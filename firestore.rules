@@ -1,0 +1,75 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[A-Za-z0-9_\\-]+$');
+    }
+
+    function hasAllowedUserFields(data) {
+      return data.keys().hasOnly([
+        'userId',
+        'fullName',
+        'email',
+        'countryIso',
+        'countryFlag',
+        'countryDialCode',
+        'phoneNumber',
+        'preferredCurrency',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasAllowedUserFields(data)
+        && data.userId is string && data.userId == userId
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.countryIso is string && data.countryIso.size() >= 2 && data.countryIso.size() <= 4
+        && data.countryFlag is string && data.countryFlag.size() >= 1 && data.countryFlag.size() <= 16
+        && data.countryDialCode is string && data.countryDialCode.size() >= 1 && data.countryDialCode.size() <= 8
+        && data.phoneNumber is string && data.phoneNumber.size() <= 24
+        && data.preferredCurrency is string && data.preferredCurrency.size() >= 2 && data.preferredCurrency.size() <= 8
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'fullName',
+          'email',
+          'countryIso',
+          'countryFlag',
+          'countryDialCode',
+          'phoneNumber',
+          'preferredCurrency',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

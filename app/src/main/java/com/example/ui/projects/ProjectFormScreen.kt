@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.domain.util.CurrencyOption
 import com.example.domain.util.Formatters
 import com.example.ui.components.DatePickerOutlinedField
 import com.example.ui.components.DropdownSelectorField
@@ -45,15 +46,22 @@ import com.example.ui.components.DropdownSelectorField
 @Composable
 fun ProjectFormScreen(
     projectId: Long?,
+    defaultCurrencyCode: String,
+    availableCurrencies: List<CurrencyOption>,
     viewModel: ProjectsViewModel,
     onNavigateBack: () -> Unit,
     onProjectSaved: (Long) -> Unit
 ) {
-    var form by remember { mutableStateOf(ProjectFormState()) }
+    var form by remember { mutableStateOf(ProjectFormState(currencyCode = defaultCurrencyCode)) }
     var loaded by remember(projectId) { mutableStateOf(false) }
 
-    LaunchedEffect(projectId) {
-        form = viewModel.loadProjectForForm(projectId)
+    LaunchedEffect(projectId, defaultCurrencyCode) {
+        val loadedForm = viewModel.loadProjectForForm(projectId)
+        form = if (projectId == null || projectId <= 0L) {
+            loadedForm.copy(currencyCode = defaultCurrencyCode)
+        } else {
+            loadedForm
+        }
         loaded = true
     }
 
@@ -208,14 +216,15 @@ fun ProjectFormScreen(
                             .testTag("project_budget_input")
                     )
 
-                    val selectedCurrency = Formatters.supportedCurrencies.firstOrNull {
-                        it.code == form.currencyCode
-                    } ?: Formatters.supportedCurrencies.first()
+                    val currencyOptions = availableCurrencies.ifEmpty { Formatters.supportedCurrencies }
+                    val selectedCurrency = currencyOptions.firstOrNull {
+                        it.code.equals(form.currencyCode, ignoreCase = true)
+                    } ?: currencyOptions.first()
 
                     DropdownSelectorField(
                         label = "Currency",
                         selectedLabel = selectedCurrency.code,
-                        options = Formatters.supportedCurrencies,
+                        options = currencyOptions,
                         optionLabel = { it.label },
                         onOptionSelected = { form = form.copy(currencyCode = it.code) },
                         modifier = Modifier.weight(0.9f)

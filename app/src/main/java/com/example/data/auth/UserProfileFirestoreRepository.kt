@@ -1,0 +1,191 @@
+package com.example.data.auth
+
+import android.content.Context
+import androidx.annotation.Keep
+import com.example.R
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.IgnoreExtraProperties
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+@Keep
+@IgnoreExtraProperties
+data class UserProfileDocument(
+    val userId: String = "",
+    val fullName: String = "",
+    val email: String = "",
+    val countryIso: String = "IN",
+    val countryFlag: String = "\uD83C\uDDEE\uD83C\uDDF3",
+    val countryDialCode: String = "+91",
+    val phoneNumber: String = "",
+    val preferredCurrency: String = "USD",
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+)
+
+class UserProfileFirestoreRepository(context: Context) {
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
+        context.applicationContext.getString(R.string.firestore_database_id)
+    )
+
+    fun observeUserProfile(uid: String): Flow<UserProfileDocument?> = callbackFlow {
+        val docRef = db.collection("users").document(uid)
+        val listener = docRef.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                handleFirestoreError(error, OperationType.GET, "users/$uid")
+                close(error)
+                return@addSnapshotListener
+            }
+            if (snapshot != null && snapshot.exists()) {
+                val createdAt = snapshot.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                val updatedAt = snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                val parsed = snapshot.toObject(UserProfileDocument::class.java)?.copy(
+                    createdAt = createdAt,
+                    updatedAt = updatedAt
+                )
+                trySend(parsed)
+            } else {
+                trySend(null)
+            }
+        }
+        awaitClose { listener.remove() }
+    }
+
+    suspend fun getUserProfile(uid: String): UserProfileDocument? {
+        return try {
+            val snapshot = db.collection("users").document(uid).get().await()
+            if (snapshot.exists()) {
+                snapshot.toObject(UserProfileDocument::class.java)
+            } else {
+                null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, "users/$uid")
+            null
+        }
+    }
+
+    suspend fun ensureProfileOnGoogleSignIn(
+        uid: String,
+        fullName: String,
+        email: String,
+        preferredCurrency: String
+    ): Result<UserProfileDocument> {
+        val docRef = db.collection("users").document(uid)
+        val safeName = fullName.trim().ifBlank { "Builder" }.take(100)
+        val safeEmail = email.trim().ifBlank { "$uid@users.buildledger" }.take(254)
+        val safeCurrency = preferredCurrency.trim().uppercase().take(8).ifBlank { "USD" }
+        val defaultCountry = CountryCodeCatalog.defaultCountry
+
+        return try {
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                val existingDoc = existing.toObject(UserProfileDocument::class.java)
+                val updates = mapOf(
+                    "fullName" to (existingDoc?.fullName?.takeIf { it.isNotBlank() } ?: safeName),
+                    "email" to safeEmail,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.update(updates).await()
+                val refreshed = docRef.get().await().toObject(UserProfileDocument::class.java)
+                    ?: UserProfileDocument(
+                        userId = uid,
+                        fullName = safeName,
+                        email = safeEmail,
+                        countryIso = defaultCountry.iso,
+                        countryFlag = defaultCountry.flag,
+                        countryDialCode = defaultCountry.dialCode,
+                        phoneNumber = "",
+                        preferredCurrency = safeCurrency
+                    )
+                Result.success(refreshed)
+            } else {
+                val payload = mapOf(
+                    "userId" to uid,
+                    "fullName" to safeName,
+                    "email" to safeEmail,
+                    "countryIso" to defaultCountry.iso,
+                    "countryFlag" to defaultCountry.flag,
+                    "countryDialCode" to defaultCountry.dialCode,
+                    "phoneNumber" to "",
+                    "preferredCurrency" to safeCurrency,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+                Result.success(
+                    UserProfileDocument(
+                        userId = uid,
+                        fullName = safeName,
+                        email = safeEmail,
+                        countryIso = defaultCountry.iso,
+                        countryFlag = defaultCountry.flag,
+                        countryDialCode = defaultCountry.dialCode,
+                        phoneNumber = "",
+                        preferredCurrency = safeCurrency
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProfile(
+        uid: String,
+        fullName: String,
+        country: CountryCodeOption,
+        phoneNumber: String,
+        preferredCurrency: String
+    ): Result<Unit> {
+        val docRef = db.collection("users").document(uid)
+        val updates = mapOf(
+            "fullName" to fullName.trim().ifBlank { "Builder" }.take(100),
+            "countryIso" to country.iso.take(4),
+            "countryFlag" to country.flag.take(16),
+            "countryDialCode" to country.dialCode.take(8),
+            "phoneNumber" to phoneNumber.trim().take(24),
+            "preferredCurrency" to preferredCurrency.trim().uppercase().take(8).ifBlank { "USD" },
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        return try {
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updatePreferredCurrency(uid: String, currencyCode: String): Result<Unit> {
+        val docRef = db.collection("users").document(uid)
+        val clean = currencyCode.trim().uppercase().take(8).ifBlank { "USD" }
+        return try {
+            docRef.update(
+                mapOf(
+                    "preferredCurrency" to clean,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+}

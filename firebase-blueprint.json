@@ -1,0 +1,39 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated BuildLedger user profile, phone contact with country flag/code, and preferred display currency.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "countryIso": { "type": "string" },
+        "countryFlag": { "type": "string" },
+        "countryDialCode": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "preferredCurrency": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "email",
+        "countryIso",
+        "countryFlag",
+        "countryDialCode",
+        "phoneNumber",
+        "preferredCurrency",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private per-user profile document restricted strictly to the owning authenticated Firebase user."
+    }
+  }
+}

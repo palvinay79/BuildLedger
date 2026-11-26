@@ -236,3 +236,30 @@ data class ProjectSummary(
     val isOverBudget: Boolean
         get() = totalExpenses > project.estimatedBudget && project.estimatedBudget > 0.0
 }
+
+@Entity(
+    tableName = "local_users",
+    indices = [Index(value = ["email"], unique = true)]
+)
+data class LocalUserEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val fullName: String,
+    val email: String,
+    val countryIso: String,
+    val countryFlag: String,
+    val countryDialCode: String,
+    val phoneNumber: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "custom_currencies")
+data class CustomCurrencyEntity(
+    @PrimaryKey val code: String,
+    val symbol: String,
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+

@@ -150,3 +150,31 @@ interface ExpenseDao {
         return expenseId
     }
 }
+
+@Dao
+interface LocalUserDao {
+    @Query("SELECT * FROM local_users WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): LocalUserEntity?
+
+    @Query("SELECT * FROM local_users WHERE LOWER(email) = LOWER(:email) LIMIT 1")
+    suspend fun getByEmail(email: String): LocalUserEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertUser(user: LocalUserEntity)
+
+    @Update
+    suspend fun updateUser(user: LocalUserEntity)
+}
+
+@Dao
+interface CustomCurrencyDao {
+    @Query("SELECT * FROM custom_currencies ORDER BY code ASC")
+    fun observeAll(): Flow<List<CustomCurrencyEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(currency: CustomCurrencyEntity)
+
+    @Query("DELETE FROM custom_currencies WHERE code = :code")
+    suspend fun deleteByCode(code: String)
+}
+

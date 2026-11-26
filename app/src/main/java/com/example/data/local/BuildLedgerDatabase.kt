@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,9 +17,11 @@ import kotlinx.coroutines.launch
         SupplierEntity::class,
         ExpenseEntity::class,
         ExpenseItemEntity::class,
-        PaymentRecordEntity::class
+        PaymentRecordEntity::class,
+        LocalUserEntity::class,
+        CustomCurrencyEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class BuildLedgerDatabase : RoomDatabase() {
@@ -26,10 +29,49 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun supplierDao(): SupplierDao
     abstract fun expenseDao(): ExpenseDao
+    abstract fun localUserDao(): LocalUserDao
+    abstract fun customCurrencyDao(): CustomCurrencyDao
 
     companion object {
         @Volatile
         private var INSTANCE: BuildLedgerDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `local_users` (
+                        `id` TEXT NOT NULL,
+                        `fullName` TEXT NOT NULL,
+                        `email` TEXT NOT NULL,
+                        `countryIso` TEXT NOT NULL,
+                        `countryFlag` TEXT NOT NULL,
+                        `countryDialCode` TEXT NOT NULL,
+                        `phoneNumber` TEXT NOT NULL,
+                        `passwordHash` TEXT NOT NULL,
+                        `passwordSalt` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_local_users_email` ON `local_users` (`email`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `custom_currencies` (
+                        `code` TEXT NOT NULL,
+                        `symbol` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`code`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         val DEFAULT_CATEGORIES: List<CategoryEntity> = listOf(
             CategoryEntity(name = "Cement", iconKey = "cement", colorHex = 0xFF607D8B, isDefault = true),
@@ -58,6 +100,7 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
                     BuildLedgerDatabase::class.java,
                     "buildledger_construction.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

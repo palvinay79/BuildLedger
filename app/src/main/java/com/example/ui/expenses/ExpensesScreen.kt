@@ -11,20 +11,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,7 +53,6 @@ import com.example.data.local.PaymentStatus
 import com.example.domain.util.Formatters
 import com.example.ui.components.CategorySquircleBadge
 import com.example.ui.components.EmptyStateCard
-import com.example.ui.components.ModernPillChip
 import com.example.ui.components.ModernSearchBar
 import com.example.ui.components.PaymentStatusBadge
 import com.example.ui.theme.BlueprintHeroNavy
@@ -64,7 +68,6 @@ fun ExpensesScreen(
     onCreateProject: () -> Unit
 ) {
     val state by viewModel.listUiState.collectAsStateWithLifecycle()
-    val semantic = LocalSemanticColors.current
     var showCategoryDialog by remember { mutableStateOf(false) }
 
     val hasActiveFilters = state.searchQuery.isNotBlank() ||
@@ -72,13 +75,27 @@ fun ExpensesScreen(
         state.selectedCategoryId != null ||
         state.selectedStatus != null
 
+    val selectedProjectName = remember(state.selectedProjectId, state.projects) {
+        state.projects.firstOrNull { it.id == state.selectedProjectId }?.name
+    }
+    val selectedCategoryName = remember(state.selectedCategoryId, state.categories) {
+        state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name
+    }
+    val selectedStatusLabel = remember(state.selectedStatus) {
+        state.selectedStatus?.let { PaymentStatus.label(it) }
+    }
+
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Modern Editorial Header
         Row(
@@ -156,52 +173,180 @@ fun ExpensesScreen(
             modifier = Modifier.testTag("expenses_search_input")
         )
 
-        // Status & Project Filter Pills
-        LazyRow(
+        // Ultra-Compact Modern Dropdown Filter Bar (Single Row)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (hasActiveFilters) {
-                item {
-                    ModernPillChip(
-                        label = "Reset",
-                        selected = false,
-                        leadingIcon = Icons.Filled.FilterAltOff,
-                        onClick = viewModel::clearAllFilters
-                    )
-                }
-            }
-            items(PaymentStatus.all) { status ->
-                ModernPillChip(
-                    label = PaymentStatus.label(status),
-                    selected = state.selectedStatus == status,
-                    onClick = {
-                        viewModel.filterByStatus(if (state.selectedStatus == status) null else status)
-                    }
+            // Project Dropdown Filter
+            Box(modifier = Modifier.weight(1f)) {
+                CompactFilterDropdownTrigger(
+                    label = selectedProjectName ?: "Project",
+                    isActive = state.selectedProjectId != null,
+                    onClick = { projectMenuExpanded = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("expense_filter_project_dropdown")
                 )
-            }
-            items(state.projects, key = { "proj_${it.id}" }) { proj ->
-                ModernPillChip(
-                    label = proj.name,
-                    selected = state.selectedProjectId == proj.id,
-                    onClick = {
-                        viewModel.filterByProject(if (state.selectedProjectId == proj.id) null else proj.id)
-                    }
-                )
-            }
-        }
-
-        // Category Filter Pills
-        if (state.categories.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(state.categories, key = { "cat_${it.id}" }) { cat ->
-                    ModernPillChip(
-                        label = cat.name,
-                        selected = state.selectedCategoryId == cat.id,
+                DropdownMenu(
+                    expanded = projectMenuExpanded,
+                    onDismissRequest = { projectMenuExpanded = false },
+                    modifier = Modifier.heightIn(max = 320.dp)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("All Projects", fontWeight = if (state.selectedProjectId == null) FontWeight.Bold else FontWeight.Normal) },
+                        trailingIcon = if (state.selectedProjectId == null) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
                         onClick = {
-                            viewModel.filterByCategory(if (state.selectedCategoryId == cat.id) null else cat.id)
+                            viewModel.filterByProject(null)
+                            projectMenuExpanded = false
                         }
                     )
+                    state.projects.forEach { proj ->
+                        val selected = state.selectedProjectId == proj.id
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = proj.name,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            trailingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            onClick = {
+                                viewModel.filterByProject(proj.id)
+                                projectMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Category Dropdown Filter
+            Box(modifier = Modifier.weight(1f)) {
+                CompactFilterDropdownTrigger(
+                    label = selectedCategoryName ?: "Category",
+                    isActive = state.selectedCategoryId != null,
+                    onClick = { categoryMenuExpanded = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("expense_filter_category_dropdown")
+                )
+                DropdownMenu(
+                    expanded = categoryMenuExpanded,
+                    onDismissRequest = { categoryMenuExpanded = false },
+                    modifier = Modifier.heightIn(max = 340.dp)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("All Categories", fontWeight = if (state.selectedCategoryId == null) FontWeight.Bold else FontWeight.Normal) },
+                        trailingIcon = if (state.selectedCategoryId == null) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        onClick = {
+                            viewModel.filterByCategory(null)
+                            categoryMenuExpanded = false
+                        }
+                    )
+                    state.categories.forEach { cat ->
+                        val selected = state.selectedCategoryId == cat.id
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(cat.colorHex))
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = cat.name,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            trailingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            onClick = {
+                                viewModel.filterByCategory(cat.id)
+                                categoryMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Status Dropdown Filter
+            Box(modifier = Modifier.weight(0.9f)) {
+                CompactFilterDropdownTrigger(
+                    label = selectedStatusLabel ?: "Status",
+                    isActive = state.selectedStatus != null,
+                    onClick = { statusMenuExpanded = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("expense_filter_status_dropdown")
+                )
+                DropdownMenu(
+                    expanded = statusMenuExpanded,
+                    onDismissRequest = { statusMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("All Statuses", fontWeight = if (state.selectedStatus == null) FontWeight.Bold else FontWeight.Normal) },
+                        trailingIcon = if (state.selectedStatus == null) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        onClick = {
+                            viewModel.filterByStatus(null)
+                            statusMenuExpanded = false
+                        }
+                    )
+                    PaymentStatus.all.forEach { status ->
+                        val selected = state.selectedStatus == status
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = PaymentStatus.label(status),
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            trailingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            onClick = {
+                                viewModel.filterByStatus(status)
+                                statusMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Compact Inline Reset Button when any filter is active
+            if (hasActiveFilters) {
+                Surface(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = viewModel::clearAllFilters)
+                        .testTag("expense_filter_clear_button"),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear filters",
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -216,7 +361,7 @@ fun ExpensesScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -265,7 +410,7 @@ fun ExpensesScreen(
                     },
                     body = when {
                         state.projects.isEmpty() -> "Every construction expense links to a project. Create your first project to start logging site costs."
-                        hasActiveFilters -> "Try adjusting your search keywords or resetting active filters."
+                        hasActiveFilters -> "Try adjusting your dropdown filters or search query."
                         else -> "Log cement, steel, labour, equipment rental, or multi-item supplier bills with receipt photos."
                     },
                     showIllustration = !hasActiveFilters,
@@ -287,7 +432,7 @@ fun ExpensesScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(state.expenses, key = { it.expense.id }) { detail ->
@@ -309,6 +454,63 @@ fun ExpensesScreen(
             onDeleteCategory = { cat -> viewModel.deleteCategory(cat) },
             onDismiss = { showCategoryDialog = false }
         )
+    }
+}
+
+@Composable
+private fun CompactFilterDropdownTrigger(
+    label: String,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = if (isActive) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val borderColor = if (isActive) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
+    }
+    val contentColor = if (isActive) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = "Open $label filter",
+                tint = contentColor.copy(alpha = 0.8f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 
