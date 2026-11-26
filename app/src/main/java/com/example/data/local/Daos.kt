@@ -1,0 +1,152 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ProjectDao {
+    @Query("SELECT * FROM projects ORDER BY isArchived ASC, updatedAt DESC")
+    fun observeAllProjects(): Flow<List<ProjectEntity>>
+
+    @Query("SELECT * FROM projects WHERE isArchived = 0 ORDER BY updatedAt DESC")
+    fun observeActiveProjects(): Flow<List<ProjectEntity>>
+
+    @Query("SELECT * FROM projects WHERE id = :projectId")
+    fun observeProjectById(projectId: Long): Flow<ProjectEntity?>
+
+    @Query("SELECT * FROM projects WHERE id = :projectId")
+    suspend fun getProjectById(projectId: Long): ProjectEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProject(project: ProjectEntity): Long
+
+    @Update
+    suspend fun updateProject(project: ProjectEntity)
+
+    @Query("UPDATE projects SET isArchived = :archived, updatedAt = :updatedAt WHERE id = :projectId")
+    suspend fun setArchived(projectId: Long, archived: Boolean, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM projects WHERE id = :projectId")
+    suspend fun deleteProjectById(projectId: Long)
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY isDefault DESC, name ASC")
+    fun observeAllCategories(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM categories")
+    suspend fun getCategoryCount(): Int
+
+    @Query("SELECT * FROM categories WHERE name = :name LIMIT 1")
+    suspend fun getByName(name: String): CategoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(categories: List<CategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCategory(category: CategoryEntity): Long
+
+    @Update
+    suspend fun updateCategory(category: CategoryEntity)
+
+    @Delete
+    suspend fun deleteCategory(category: CategoryEntity)
+}
+
+@Dao
+interface SupplierDao {
+    @Query("SELECT * FROM suppliers ORDER BY name ASC")
+    fun observeAllSuppliers(): Flow<List<SupplierEntity>>
+
+    @Query("SELECT * FROM suppliers WHERE LOWER(name) = LOWER(:name) LIMIT 1")
+    suspend fun findByName(name: String): SupplierEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSupplier(supplier: SupplierEntity): Long
+
+    @Update
+    suspend fun updateSupplier(supplier: SupplierEntity)
+}
+
+@Dao
+interface ExpenseDao {
+    @Transaction
+    @Query("SELECT * FROM expenses ORDER BY expenseDateMillis DESC, createdAt DESC")
+    fun observeAllExpensesWithDetails(): Flow<List<ExpenseWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM expenses WHERE projectId = :projectId ORDER BY expenseDateMillis DESC, createdAt DESC")
+    fun observeExpensesForProject(projectId: Long): Flow<List<ExpenseWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM expenses WHERE id = :expenseId")
+    fun observeExpenseById(expenseId: Long): Flow<ExpenseWithDetails?>
+
+    @Transaction
+    @Query("SELECT * FROM expenses WHERE id = :expenseId")
+    suspend fun getExpenseById(expenseId: Long): ExpenseWithDetails?
+
+    @Query("SELECT COUNT(*) FROM expenses WHERE projectId = :projectId")
+    suspend fun countExpensesForProject(projectId: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExpense(expense: ExpenseEntity): Long
+
+    @Update
+    suspend fun updateExpense(expense: ExpenseEntity)
+
+    @Query("DELETE FROM expenses WHERE id = :expenseId")
+    suspend fun deleteExpenseById(expenseId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertItems(items: List<ExpenseItemEntity>)
+
+    @Query("DELETE FROM expense_items WHERE expenseId = :expenseId")
+    suspend fun deleteItemsForExpense(expenseId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaymentRecord(payment: PaymentRecordEntity): Long
+
+    @Query("DELETE FROM payment_records WHERE expenseId = :expenseId")
+    suspend fun deletePaymentsForExpense(expenseId: Long)
+
+    @Transaction
+    suspend fun saveExpenseWithItems(
+        expense: ExpenseEntity,
+        items: List<ExpenseItemEntity>,
+        recordInitialPayment: Boolean
+    ): Long {
+        val expenseId = if (expense.id == 0L) {
+            insertExpense(expense)
+        } else {
+            updateExpense(expense.copy(updatedAt = System.currentTimeMillis()))
+            deleteItemsForExpense(expense.id)
+            expense.id
+        }
+        val linkedItems = items.map { it.copy(id = 0L, expenseId = expenseId) }
+        insertItems(linkedItems)
+
+        if (recordInitialPayment && expense.paidAmount > 0.0) {
+            deletePaymentsForExpense(expenseId)
+            insertPaymentRecord(
+                PaymentRecordEntity(
+                    expenseId = expenseId,
+                    amount = expense.paidAmount,
+                    paymentDateMillis = expense.expenseDateMillis,
+                    paymentMethod = expense.paymentMethod,
+                    referenceNote = expense.referenceNumber
+                )
+            )
+        } else if (expense.paidAmount <= 0.0) {
+            deletePaymentsForExpense(expenseId)
+        }
+        return expenseId
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "BuildLedger",
+  "description": "Construction cost calculator, project budget tracker, expense manager, and native PDF report generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

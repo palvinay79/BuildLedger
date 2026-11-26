@@ -1,0 +1,46 @@
+<resources>
+    <string name="app_name">BuildLedger</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_expenses">Expenses</string>
+    <string name="nav_calculators">Calculators</string>
+    <string name="nav_reports">Reports</string>
+
+    <!-- Actions -->
+    <string name="action_add_expense">Add Expense</string>
+    <string name="action_create_project">Create Project</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_unarchive">Restore</string>
+    <string name="action_export_pdf">Export PDF</string>
+    <string name="action_share">Share</string>
+    <string name="action_print">Print</string>
+    <string name="action_download">Download</string>
+    <string name="action_back">Navigate back</string>
+    <string name="action_toggle_theme">Toggle theme</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Construction Overview</string>
+    <string name="dashboard_total_projects">Total Projects</string>
+    <string name="dashboard_total_budget">Total Budget</string>
+    <string name="dashboard_total_expenses">Total Expenses</string>
+    <string name="dashboard_remaining_budget">Remaining Budget</string>
+    <string name="dashboard_paid_expenses">Paid Expenses</string>
+    <string name="dashboard_unpaid_expenses">Unpaid Balance</string>
+    <string name="dashboard_recent_transactions">Recent Transactions</string>
+    <string name="dashboard_monthly_chart">Monthly Expenditure</string>
+    <string name="dashboard_category_chart">Category Breakdown</string>
+
+    <!-- Empty states & Notices -->
+    <string name="empty_projects_title">No Construction Projects Yet</string>
+    <string name="empty_projects_body">Create your first building, shop, office, or renovation project to track budgets, suppliers, and site expenses.</string>
+    <string name="empty_expenses_title">No Expenses Recorded</string>
+    <string name="empty_expenses_body">Log materials, labour, contractor payments, or equipment costs to see live totals and charts.</string>
+    <string name="calculator_estimate_disclaimer">ESTIMATE ONLY: Results are engineering approximations based on adjustable assumptions. Verify quantities with your site engineer before ordering.</string>
+    <string name="pdf_not_tax_invoice_notice">Internal expense summary record — not a legally valid tax invoice.</string>
+</resources>

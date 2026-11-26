@@ -1,0 +1,430 @@
+package com.example.ui.projects
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.ExpenseWithDetails
+import com.example.data.local.ProjectEntity
+import com.example.domain.util.Formatters
+import com.example.ui.components.BudgetProgressBar
+import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.PaymentStatusBadge
+import com.example.ui.components.SectionHeader
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.NumericDisplayStyle
+import com.example.ui.theme.NumericMediumStyle
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProjectDetailScreen(
+    projectId: Long,
+    viewModel: ProjectsViewModel,
+    onNavigateBack: () -> Unit,
+    onEditProject: (Long) -> Unit,
+    onAddExpense: (Long) -> Unit,
+    onOpenExpenseDetail: (Long) -> Unit,
+    onGenerateProjectReportPdf: (ProjectEntity, List<ExpenseWithDetails>) -> Unit
+) {
+    val detailFlow = remember(projectId) { viewModel.observeProjectDetail(projectId) }
+    val state by detailFlow.collectAsStateWithLifecycle()
+    val semantic = LocalSemanticColors.current
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    val project = state.project
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = project?.name ?: "Project Details",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (project != null) {
+                        IconButton(onClick = { onEditProject(project.id) }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit project")
+                        }
+                        IconButton(onClick = { viewModel.setArchived(project.id, !project.isArchived) }) {
+                            Icon(
+                                if (project.isArchived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                                contentDescription = if (project.isArchived) "Restore project" else "Archive project"
+                            )
+                        }
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = "Delete project",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        if (project == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Project not found.", style = MaterialTheme.typography.titleMedium)
+            }
+            return@Scaffold
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Financial Budget Overview Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = MaterialTheme.shapes.extraSmall
+                            ) {
+                                Text(
+                                    text = project.projectType,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = "${(state.utilizationRatio * 100f).toInt().coerceAtLeast(0)}% utilized",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (state.isOverBudget) semantic.unpaid else MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                text = "Total Expenditure",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = Formatters.formatCurrency(state.totalExpenses, project.currencyCode),
+                                style = NumericDisplayStyle
+                            )
+                        }
+
+                        BudgetProgressBar(
+                            ratio = state.utilizationRatio,
+                            isOverBudget = state.isOverBudget
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MetricMini("Budget", Formatters.formatCurrency(project.estimatedBudget, project.currencyCode))
+                            MetricMini(
+                                label = if (state.remainingBudget >= 0) "Remaining" else "Over Budget",
+                                value = Formatters.formatCurrency(state.remainingBudget, project.currencyCode),
+                                highlightColor = if (state.isOverBudget) semantic.unpaid else semantic.paid
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MetricMini(
+                                label = "Paid",
+                                value = Formatters.formatCurrency(state.paidExpenses, project.currencyCode),
+                                highlightColor = semantic.paid
+                            )
+                            MetricMini(
+                                label = "Unpaid Balance",
+                                value = Formatters.formatCurrency(state.unpaidExpenses, project.currencyCode),
+                                highlightColor = semantic.unpaid
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Primary Actions Row: Add Expense & Export PDF Report
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { onAddExpense(project.id) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("project_detail_add_expense"),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Expense")
+                    }
+                    FilledTonalButton(
+                        onClick = { onGenerateProjectReportPdf(project, state.expenses) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("project_detail_export_pdf"),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("PDF Report")
+                    }
+                }
+            }
+
+            // Project Specifications Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Site & Owner Details", style = MaterialTheme.typography.titleMedium)
+                        InfoLine(Icons.Filled.Person, "Owner", project.clientName.ifBlank { "Not specified" })
+                        InfoLine(Icons.Filled.Phone, "Contact", project.contactNumber.ifBlank { "Not specified" })
+                        InfoLine(Icons.Filled.LocationOn, "Address", project.address.ifBlank { "Not specified" })
+                        InfoLine(
+                            Icons.Filled.CalendarMonth,
+                            "Schedule",
+                            "${Formatters.formatDate(project.startDateMillis)}  →  ${Formatters.formatDate(project.expectedCompletionDateMillis)}"
+                        )
+                        if (project.description.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = project.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Linked Expenses Header
+            item {
+                SectionHeader(title = "Project Expenses (${state.expenses.size})")
+            }
+
+            if (state.expenses.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        title = "No Expenses Linked Yet",
+                        body = "Log materials, labour, or contractor bills for ${project.name} to track actual spend against your budget.",
+                        showIllustration = false,
+                        actionLabel = "Add First Expense",
+                        onAction = { onAddExpense(project.id) }
+                    )
+                }
+            } else {
+                items(state.expenses, key = { it.expense.id }) { detail ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenExpenseDetail(detail.expense.id) },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = detail.expense.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = listOf(
+                                        detail.displayCategoryName,
+                                        detail.expense.supplierName.ifBlank { null },
+                                        Formatters.formatDate(detail.expense.expenseDateMillis)
+                                    ).filterNotNull().joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = Formatters.formatCurrency(detail.expense.totalAmount, project.currencyCode),
+                                    style = NumericMediumStyle
+                                )
+                                PaymentStatusBadge(status = detail.expense.paymentStatus)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+    }
+
+    if (showDeleteDialog && project != null) {
+        val count = state.expenses.size
+        ConfirmActionDialog(
+            title = "Delete Project?",
+            message = "Delete \"${project.name}\"?${if (count > 0) " This will also permanently remove $count associated expense record${if (count == 1) "" else "s"}." else ""} This cannot be undone.",
+            confirmLabel = "Delete",
+            isDestructive = true,
+            onConfirm = {
+                showDeleteDialog = false
+                viewModel.deleteProject(project.id) { onNavigateBack() }
+            },
+            onDismiss = { showDeleteDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun MetricMini(
+    label: String,
+    value: String,
+    highlightColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = NumericMediumStyle,
+            color = highlightColor
+        )
+    }
+}
+
+@Composable
+private fun InfoLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = "$label: ",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
