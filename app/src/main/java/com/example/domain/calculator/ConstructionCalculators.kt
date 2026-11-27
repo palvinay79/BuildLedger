@@ -1,16 +1,98 @@
 package com.example.domain.calculator
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.ceil
 
+enum class MeasurementUnit(
+    val shortLabel: String,
+    val displayName: String,
+    val description: String,
+    val areaLabel: String,
+    val volumeLabel: String,
+    val toMetersFactor: Double
+) {
+    FEET(
+        shortLabel = "ft",
+        displayName = "Feet (ft)",
+        description = "Common for rooms, plots, tiles & walls",
+        areaLabel = "sq.ft",
+        volumeLabel = "cu.ft",
+        toMetersFactor = 0.3048
+    ),
+    METERS(
+        shortLabel = "m",
+        displayName = "Meters (m)",
+        description = "Standard metric engineering unit",
+        areaLabel = "m²",
+        volumeLabel = "m³",
+        toMetersFactor = 1.0
+    ),
+    CENTIMETERS(
+        shortLabel = "cm",
+        displayName = "Centimeters (cm)",
+        description = "Great for fine measurements & slabs",
+        areaLabel = "cm²",
+        volumeLabel = "cm³",
+        toMetersFactor = 0.01
+    ),
+    INCHES(
+        shortLabel = "in",
+        displayName = "Inches (in)",
+        description = "Handy for tiles, thickness & woodwork",
+        areaLabel = "sq.in",
+        volumeLabel = "cu.in",
+        toMetersFactor = 0.0254
+    );
+
+    fun lengthToMeters(value: Double): Double = value * toMetersFactor
+    fun lengthToFeet(value: Double): Double = lengthToMeters(value) / FEET.toMetersFactor
+    fun lengthToMm(value: Double): Double = lengthToMeters(value) * 1000.0
+
+    fun areaToSqMeters(value: Double): Double = value * toMetersFactor * toMetersFactor
+    fun areaToSqFeet(value: Double): Double = areaToSqMeters(value) * 10.7639104167
+
+    fun volumeToCubicMeters(value: Double): Double =
+        value * toMetersFactor * toMetersFactor * toMetersFactor
+
+    fun fromMeters(meters: Double): Double = meters / toMetersFactor
+    fun fromSqMeters(sqMeters: Double): Double = sqMeters / (toMetersFactor * toMetersFactor)
+    fun fromCubicMeters(cubicMeters: Double): Double =
+        cubicMeters / (toMetersFactor * toMetersFactor * toMetersFactor)
+
+    fun convertLengthTo(value: Double, target: MeasurementUnit): Double =
+        target.fromMeters(lengthToMeters(value))
+
+    fun convertAreaTo(value: Double, target: MeasurementUnit): Double =
+        target.fromSqMeters(areaToSqMeters(value))
+
+    fun convertVolumeTo(value: Double, target: MeasurementUnit): Double =
+        target.fromCubicMeters(volumeToCubicMeters(value))
+
+    companion object {
+        fun fromKey(key: String?): MeasurementUnit {
+            return entries.firstOrNull { it.name.equals(key, ignoreCase = true) } ?: FEET
+        }
+
+        fun formatCleanNumber(value: Double, maxDecimals: Int = 2): String {
+            if (!value.isFinite() || value <= 0.0) return ""
+            return BigDecimal.valueOf(value)
+                .setScale(maxDecimals, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toPlainString()
+        }
+    }
+}
+
 enum class CalculatorType(val title: String, val shortLabel: String, val defaultCategoryName: String) {
-    CEMENT("Cement Quantity", "Cement", "Cement"),
-    BRICKS("Brick Quantity", "Bricks", "Bricks"),
-    SAND("Sand Quantity", "Sand", "Sand"),
-    CONCRETE("Concrete Volume", "Concrete", "Concrete"),
-    FLOORING("Flooring Area", "Flooring", "Flooring"),
+    CEMENT("Cement", "Cement", "Cement"),
+    BRICKS("Bricks", "Bricks", "Bricks"),
+    SAND("Sand", "Sand", "Sand"),
+    CONCRETE("Concrete", "Concrete", "Concrete"),
+    FLOORING("Flooring", "Flooring", "Flooring"),
     PAINT("Wall Paint", "Paint", "Paint"),
-    STEEL("Steel Estimator", "Steel", "Steel"),
-    LABOUR("Labour Cost", "Labour", "Labour")
+    STEEL("Steel", "Steel", "Steel"),
+    LABOUR("Labour", "Labour", "Labour")
 }
 
 data class CementEstimate(

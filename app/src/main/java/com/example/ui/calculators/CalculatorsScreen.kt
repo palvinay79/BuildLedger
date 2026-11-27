@@ -2,7 +2,9 @@ package com.example.ui.calculators
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,17 +20,26 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PostAdd
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.FormatPaint
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Hardware
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,42 +48,112 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.calculator.CalculatorType
+import com.example.domain.calculator.MeasurementUnit
 import com.example.domain.util.Formatters
-import com.example.ui.components.ModernPillChip
 import com.example.ui.components.ModernSegmentedControl
 import com.example.ui.expenses.ExpensePrefillDraft
-import com.example.ui.theme.BlueprintHeroAccent
-import com.example.ui.theme.BlueprintHeroNavy
-import com.example.ui.theme.LocalSemanticColors
-import com.example.ui.theme.NumericDisplayStyle
-import com.example.ui.theme.NumericMediumStyle
 import com.example.ui.theme.NumericSmallStyle
+import java.util.Locale
+
+private data class MixPreset(val label: String, val c: String, val s: String, val a: String, val dry: String)
+private data class TilePreset(val label: String, val lIn: String, val wIn: String, val perBox: String)
+private data class WallThicknessPreset(val label: String, val mm: String)
+private data class SteelDensityPreset(val label: String, val kgPerSqFt: String)
+
+private val CementMixPresets = listOf(
+    MixPreset("Slab M20 (1:1.5:3)", "1", "1.5", "3", "1.54"),
+    MixPreset("Concrete M15 (1:2:4)", "1", "2", "4", "1.54"),
+    MixPreset("Plaster (1:4)", "1", "4", "0", "1.33"),
+    MixPreset("Brickwork (1:6)", "1", "6", "0", "1.33")
+)
+
+private val SandMixPresets = listOf(
+    MixPreset("Plaster (1:4)", "1", "4", "0", "1.33"),
+    MixPreset("Brickwork (1:6)", "1", "6", "0", "1.33"),
+    MixPreset("Concrete (1:2:4)", "1", "2", "4", "1.54"),
+    MixPreset("Slab (1:1.5:3)", "1", "1.5", "3", "1.54")
+)
+
+private val ConcreteGradePresets = listOf(
+    MixPreset("M15 (1:2:4)", "1", "2", "4", "1.54"),
+    MixPreset("M20 (1:1.5:3)", "1", "1.5", "3", "1.54"),
+    MixPreset("M25 (1:1:2)", "1", "1", "2", "1.54")
+)
+
+private val WallThicknessPresets = listOf(
+    WallThicknessPreset("4.5\" Single Wall", "115"),
+    WallThicknessPreset("9\" Full Wall", "230"),
+    WallThicknessPreset("13.5\" Heavy", "345")
+)
+
+private val TileSizePresets = listOf(
+    TilePreset("2×2 ft", "24", "24", "4"),
+    TilePreset("2×4 ft", "48", "24", "2"),
+    TilePreset("1×1 ft", "12", "12", "10"),
+    TilePreset("16×16 in", "16", "16", "6")
+)
+
+private val SteelDensityPresets = listOf(
+    SteelDensityPreset("Light Home (3.5)", "3.5"),
+    SteelDensityPreset("Standard (4.0)", "4.0"),
+    SteelDensityPreset("Heavy RCC (5.0)", "5.0")
+)
+
+private val RebarDiameters = listOf("8", "10", "12", "16", "20", "25")
+
+private val QuickLabourTrades = listOf(
+    "Mason" to 35.0,
+    "Helper" to 20.0,
+    "Electrician" to 40.0,
+    "Plumber" to 40.0,
+    "Painter" to 32.0,
+    "Carpenter" to 38.0
+)
+
+private fun iconForCalculator(type: CalculatorType): ImageVector = when (type) {
+    CalculatorType.CEMENT -> Icons.Filled.Layers
+    CalculatorType.BRICKS -> Icons.Filled.ViewModule
+    CalculatorType.SAND -> Icons.Filled.Landscape
+    CalculatorType.CONCRETE -> Icons.Filled.Build
+    CalculatorType.FLOORING -> Icons.Filled.GridView
+    CalculatorType.PAINT -> Icons.Filled.FormatPaint
+    CalculatorType.STEEL -> Icons.Filled.Hardware
+    CalculatorType.LABOUR -> Icons.Filled.Groups
+}
 
 @Composable
 fun CalculatorsScreen(
     viewModel: CalculatorsViewModel,
     defaultCurrencyCode: String,
+    defaultMeasurementUnit: MeasurementUnit,
+    onSaveDefaultMeasurementUnit: (MeasurementUnit) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currency = defaultCurrencyCode.ifBlank { state.currencyCode }
-    var showAssumptions by remember(state.selectedType) { mutableStateOf(false) }
+    val currencySymbol = Formatters.symbolFor(currency).trim()
+    var showAdvanced by remember(state.selectedType) { mutableStateOf(false) }
+    var unitMenuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(defaultMeasurementUnit) {
+        viewModel.syncDefaultUnit(defaultMeasurementUnit)
+    }
 
     Column(
         modifier = Modifier
@@ -80,37 +161,229 @@ fun CalculatorsScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
-        // Modern Editorial Header
-        Column(
+        // Modern Clean Header with Live Unit Switcher Pill & Reset
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Calculators",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "8 material & labour estimators with editable assumptions",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Calculators",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Quick material & cost estimator",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { unitMenuExpanded = true }
+                            .testTag("calculator_unit_dropdown"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        shadowElevation = 1.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Straighten,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = state.unit.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Select measurement unit",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = unitMenuExpanded,
+                        onDismissRequest = { unitMenuExpanded = false }
+                    ) {
+                        MeasurementUnit.entries.forEach { u ->
+                            val selected = state.unit == u
+                            val isDefault = defaultMeasurementUnit == u
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = u.displayName,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                        if (isDefault) {
+                                            Text(
+                                                text = "Default",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                },
+                                trailingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    viewModel.selectUnit(u)
+                                    unitMenuExpanded = false
+                                }
+                            )
+                        }
+                        if (state.unit != defaultMeasurementUnit) {
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Set ${state.unit.displayName} as Profile Default",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    onSaveDefaultMeasurementUnit(state.unit)
+                                    unitMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = viewModel::resetToDefaults)
+                        .testTag("calculator_reset_button"),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Reset values",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
         }
 
-        // Sleek Pill Selector Strip
+        // 8 Material Type Pills with Icons
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(CalculatorType.entries) { type ->
-                ModernPillChip(
-                    label = type.shortLabel,
-                    selected = state.selectedType == type,
-                    onClick = { viewModel.selectType(type) },
-                    modifier = Modifier.testTag("calc_tab_${type.name.lowercase()}")
+                val selected = state.selectedType == type
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { viewModel.selectType(type) }
+                        .testTag("calc_tab_${type.name.lowercase()}"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = iconForCalculator(type),
+                            contentDescription = null,
+                            tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = type.shortLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        // Quick 1-Tap Measurement Unit Strip (hidden on Labour since Labour has no dimensions)
+        if (state.selectedType != CalculatorType.LABOUR) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Unit:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                MeasurementUnit.entries.forEach { u ->
+                    val selected = state.unit == u
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { viewModel.selectUnit(u) }
+                            .testTag("calc_unit_chip_${u.shortLabel}"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = u.shortLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -118,7 +391,7 @@ fun CalculatorsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -127,38 +400,13 @@ fun CalculatorsScreen(
                     .widthIn(max = 680.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Estimate Disclaimer Pill Banner
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = LocalSemanticColors.current.partialContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, LocalSemanticColors.current.partial.copy(alpha = 0.3f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = LocalSemanticColors.current.partial,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "ESTIMATE ONLY: Quantities and costs are engineering approximations based on your assumptions. Verify with your site engineer before ordering.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
                 when (state.selectedType) {
                     CalculatorType.CEMENT -> CementCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -166,8 +414,9 @@ fun CalculatorsScreen(
                     CalculatorType.BRICKS -> BrickCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -175,8 +424,9 @@ fun CalculatorsScreen(
                     CalculatorType.SAND -> SandCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -184,8 +434,9 @@ fun CalculatorsScreen(
                     CalculatorType.CONCRETE -> ConcreteCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -193,8 +444,9 @@ fun CalculatorsScreen(
                     CalculatorType.FLOORING -> FlooringCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -202,8 +454,9 @@ fun CalculatorsScreen(
                     CalculatorType.PAINT -> PaintCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -211,8 +464,9 @@ fun CalculatorsScreen(
                     CalculatorType.STEEL -> SteelCalculatorView(
                         state = state,
                         currency = currency,
-                        showAssumptions = showAssumptions,
-                        onToggleAssumptions = { showAssumptions = !showAssumptions },
+                        currencySymbol = currencySymbol,
+                        showAdvanced = showAdvanced,
+                        onToggleAdvanced = { showAdvanced = !showAdvanced },
                         onUpdate = viewModel::update,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -220,6 +474,7 @@ fun CalculatorsScreen(
                     CalculatorType.LABOUR -> LabourCalculatorView(
                         state = state,
                         currency = currency,
+                        currencySymbol = currencySymbol,
                         viewModel = viewModel,
                         onLogAsExpense = onLogAsExpense
                     )
@@ -235,49 +490,99 @@ fun CalculatorsScreen(
 private fun CementCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.cementEstimate
-    CalculatorCard(title = "Cement Quantity Estimator") {
-        DecimalField("Wet Concrete / Mortar Volume (m³)", state.cementVolumeM3) { v ->
-            onUpdate { it.copy(cementVolumeM3 = v) }
-        }
-        Text("Mix Ratio (Cement : Sand : Aggregate)", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Cement", state.cementPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(cementPart = v) } }
-            DecimalField("Sand", state.cementSandPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(cementSandPart = v) } }
-            DecimalField("Aggregate", state.cementAggPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(cementAggPart = v) } }
-        }
-        DecimalField("Price per Bag (Optional, $currency)", state.cementPricePerBag) { v ->
-            onUpdate { it.copy(cementPricePerBag = v) }
-        }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Cement Calculator",
+        subtitle = "Enter area dimensions or direct volume in ${u.displayName}"
+    ) {
+        ModernSegmentedControl(
+            items = listOf(true, false),
+            selectedItem = state.cementUseDimensions,
+            itemLabel = { if (it) "By Size (L × W × Depth)" else "Direct Volume" },
+            onItemSelected = { dim -> onUpdate { it.copy(cementUseDimensions = dim) } }
+        )
+
+        if (state.cementUseDimensions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Dry Factor", state.cementDryFactor, Modifier.weight(1f)) { v -> onUpdate { it.copy(cementDryFactor = v) } }
-                DecimalField("Bag Wt (kg)", state.cementBagWeightKg, Modifier.weight(1f)) { v -> onUpdate { it.copy(cementBagWeightKg = v) } }
-                DecimalField("Wastage %", state.cementWastagePct, Modifier.weight(1f)) { v -> onUpdate { it.copy(cementWastagePct = v) } }
+                UnitDecimalField("Length", state.cementLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(cementLength = v) }
+                }
+                UnitDecimalField("Width", state.cementWidth, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(cementWidth = v) }
+                }
+            }
+            UnitDecimalField("Thickness / Depth", state.cementDepth, u.shortLabel) { v ->
+                onUpdate { it.copy(cementDepth = v) }
+            }
+        } else {
+            UnitDecimalField("Total Wet Volume", state.cementVolume, u.volumeLabel) { v ->
+                onUpdate { it.copy(cementVolume = v) }
+            }
+        }
+
+        QuickPresetRow(
+            label = "Mix Preset",
+            presets = CementMixPresets,
+            selectedPredicate = {
+                it.c == state.cementPart && it.s == state.cementSandPart && it.a == state.cementAggPart
+            },
+            presetLabel = { it.label },
+            onSelect = { preset ->
+                onUpdate {
+                    it.copy(
+                        cementPart = preset.c,
+                        cementSandPart = preset.s,
+                        cementAggPart = preset.a,
+                        cementDryFactor = preset.dry
+                    )
+                }
+            }
+        )
+
+        UnitDecimalField(
+            label = "Price per 50kg Bag (Optional)",
+            value = state.cementPricePerBag,
+            prefixText = "$currencySymbol ",
+            placeholder = "0.00"
+        ) { v -> onUpdate { it.copy(cementPricePerBag = v) } }
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Cement", state.cementPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(cementPart = v) } }
+                UnitDecimalField("Sand", state.cementSandPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(cementSandPart = v) } }
+                UnitDecimalField("Aggregate", state.cementAggPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(cementAggPart = v) } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Dry Factor", state.cementDryFactor, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(cementDryFactor = v) } }
+                UnitDecimalField("Bag Wt", state.cementBagWeightKg, "kg", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(cementBagWeightKg = v) } }
+                UnitDecimalField("Wastage", state.cementWastagePct, "%", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(cementWastagePct = v) } }
             }
         }
     }
-    EstimateResultCard(
-        primaryLabel = "Estimated Cement Bags",
+
+    EstimateHeroResultCard(
+        primaryLabel = "Cement Required",
         primaryValue = "${est.bagsRequired} Bags",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Dry Volume" to "${Formatters.formatNumber(est.dryVolumeM3)} m³",
-            "Cement Volume" to "${Formatters.formatNumber(est.cementVolumeM3)} m³",
-            "Weight (incl. wastage)" to "${Formatters.formatNumber(est.cementWeightKg, 1)} kg",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "Volume (${u.volumeLabel})" to "${Formatters.formatNumber(u.fromCubicMeters(est.wetVolumeM3), 2)} ${u.volumeLabel}",
+            "Volume (Metric)" to "${Formatters.formatNumber(est.wetVolumeM3, 2)} m³",
+            "Total Cement Weight" to "${Formatters.formatNumber(est.cementWeightKg, 0)} kg"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Cement",
                     itemName = "Portland Cement (${state.cementBagWeightKg}kg Bags)",
-                    description = "Estimated for ${state.cementVolumeM3} m³ (Mix ${state.cementPart}:${state.cementSandPart}:${state.cementAggPart})",
+                    description = "Mix ${state.cementPart}:${state.cementSandPart}:${state.cementAggPart} (${Formatters.formatNumber(est.wetVolumeM3, 2)} m³)",
                     quantity = est.bagsRequired.toDouble().coerceAtLeast(1.0),
                     unit = "Bags",
                     ratePerUnit = state.cementPricePerBag.toDoubleOrNull() ?: 0.0
@@ -291,52 +596,78 @@ private fun CementCalculatorView(
 private fun BrickCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.brickEstimate
-    CalculatorCard(title = "Brick Quantity Estimator") {
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Brick Wall Calculator",
+        subtitle = "Enter wall dimensions in ${u.displayName}"
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Wall Length (m)", state.brickWallLengthM, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWallLengthM = v) } }
-            DecimalField("Wall Height (m)", state.brickWallHeightM, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWallHeightM = v) } }
+            UnitDecimalField("Wall Length", state.brickWallLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(brickWallLength = v) }
+            }
+            UnitDecimalField("Wall Height", state.brickWallHeight, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(brickWallHeight = v) }
+            }
         }
+
+        QuickPresetRow(
+            label = "Wall Thickness",
+            presets = WallThicknessPresets,
+            selectedPredicate = { it.mm == state.brickWallThicknessMm },
+            presetLabel = { it.label },
+            onSelect = { preset -> onUpdate { it.copy(brickWallThicknessMm = preset.mm) } }
+        )
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Thickness (mm)", state.brickWallThicknessMm, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWallThicknessMm = v) } }
-            DecimalField("Openings (m²)", state.brickOpeningsM2, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickOpeningsM2 = v) } }
+            UnitDecimalField("Doors / Windows", state.brickOpeningsArea, u.areaLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(brickOpeningsArea = v) }
+            }
+            UnitDecimalField(
+                label = "Price / Brick",
+                value = state.brickPricePerUnit,
+                prefixText = "$currencySymbol ",
+                placeholder = "0.00",
+                modifier = Modifier.weight(1f)
+            ) { v -> onUpdate { it.copy(brickPricePerUnit = v) } }
         }
-        DecimalField("Price per Brick (Optional, $currency)", state.brickPricePerUnit) { v ->
-            onUpdate { it.copy(brickPricePerUnit = v) }
-        }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Brick L (mm)", state.brickLengthMm, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickLengthMm = v) } }
-                DecimalField("Brick W (mm)", state.brickWidthMm, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWidthMm = v) } }
-                DecimalField("Brick H (mm)", state.brickHeightMm, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickHeightMm = v) } }
+                UnitDecimalField("Wall Thick", state.brickWallThicknessMm, "mm", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWallThicknessMm = v) } }
+                UnitDecimalField("Mortar", state.brickMortarMm, "mm", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(brickMortarMm = v) } }
+                UnitDecimalField("Wastage", state.brickWastagePct, "%", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWastagePct = v) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Mortar Joint (mm)", state.brickMortarMm, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickMortarMm = v) } }
-                DecimalField("Wastage %", state.brickWastagePct, Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWastagePct = v) } }
+                UnitDecimalField("Brick L", state.brickLengthMm, "mm", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(brickLengthMm = v) } }
+                UnitDecimalField("Brick W", state.brickWidthMm, "mm", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(brickWidthMm = v) } }
+                UnitDecimalField("Brick H", state.brickHeightMm, "mm", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(brickHeightMm = v) } }
             }
         }
     }
-    EstimateResultCard(
-        primaryLabel = "Estimated Total Bricks",
+
+    EstimateHeroResultCard(
+        primaryLabel = "Total Bricks Needed",
         primaryValue = "${Formatters.formatNumber(est.totalBricksWithWastage.toDouble(), 0)} Bricks",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Net Wall Volume" to "${Formatters.formatNumber(est.netWallVolumeM3)} m³",
             "Base Bricks (excl. wastage)" to Formatters.formatNumber(est.bricksWithoutWastage.toDouble(), 0),
-            "Estimated Mortar Volume" to "${Formatters.formatNumber(est.mortarVolumeM3)} m³",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "Net Wall Volume" to "${Formatters.formatNumber(est.netWallVolumeM3, 2)} m³",
+            "Mortar Required" to "${Formatters.formatNumber(est.mortarVolumeM3, 2)} m³"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Bricks",
-                    itemName = "Clay / Red Masonry Bricks",
-                    description = "Wall ${state.brickWallLengthM}m × ${state.brickWallHeightM}m × ${state.brickWallThicknessMm}mm",
+                    itemName = "Masonry Bricks",
+                    description = "Wall ${state.brickWallLength}${u.shortLabel} × ${state.brickWallHeight}${u.shortLabel} (${state.brickWallThicknessMm}mm)",
                     quantity = est.totalBricksWithWastage.toDouble().coerceAtLeast(1.0),
                     unit = "Bricks",
                     ratePerUnit = state.brickPricePerUnit.toDoubleOrNull() ?: 0.0
@@ -350,50 +681,99 @@ private fun BrickCalculatorView(
 private fun SandCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.sandEstimate
-    CalculatorCard(title = "Sand Quantity Estimator") {
-        DecimalField("Wet Mortar / Concrete Volume (m³)", state.sandVolumeM3) { v ->
-            onUpdate { it.copy(sandVolumeM3 = v) }
-        }
-        Text("Mix Ratio (Cement : Sand : Aggregate)", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Cement", state.sandCementPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(sandCementPart = v) } }
-            DecimalField("Sand", state.sandPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(sandPart = v) } }
-            DecimalField("Aggregate", state.sandAggPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(sandAggPart = v) } }
-        }
-        DecimalField("Price per CFT (Optional, $currency)", state.sandPricePerCft) { v ->
-            onUpdate { it.copy(sandPricePerCft = v) }
-        }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Sand Calculator",
+        subtitle = "Calculate sand in CFT, m³ & tons using ${u.displayName}"
+    ) {
+        ModernSegmentedControl(
+            items = listOf(true, false),
+            selectedItem = state.sandUseDimensions,
+            itemLabel = { if (it) "By Size (L × W × Depth)" else "Direct Volume" },
+            onItemSelected = { dim -> onUpdate { it.copy(sandUseDimensions = dim) } }
+        )
+
+        if (state.sandUseDimensions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Dry Factor", state.sandDryFactor, Modifier.weight(1f)) { v -> onUpdate { it.copy(sandDryFactor = v) } }
-                DecimalField("Density kg/m³", state.sandDensityKgM3, Modifier.weight(1f)) { v -> onUpdate { it.copy(sandDensityKgM3 = v) } }
-                DecimalField("Wastage %", state.sandWastagePct, Modifier.weight(1f)) { v -> onUpdate { it.copy(sandWastagePct = v) } }
+                UnitDecimalField("Length", state.sandLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(sandLength = v) }
+                }
+                UnitDecimalField("Width", state.sandWidth, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(sandWidth = v) }
+                }
+            }
+            UnitDecimalField("Thickness / Depth", state.sandDepth, u.shortLabel) { v ->
+                onUpdate { it.copy(sandDepth = v) }
+            }
+        } else {
+            UnitDecimalField("Total Wet Volume", state.sandVolume, u.volumeLabel) { v ->
+                onUpdate { it.copy(sandVolume = v) }
+            }
+        }
+
+        QuickPresetRow(
+            label = "Work Type",
+            presets = SandMixPresets,
+            selectedPredicate = {
+                it.c == state.sandCementPart && it.s == state.sandPart && it.a == state.sandAggPart
+            },
+            presetLabel = { it.label },
+            onSelect = { preset ->
+                onUpdate {
+                    it.copy(
+                        sandCementPart = preset.c,
+                        sandPart = preset.s,
+                        sandAggPart = preset.a,
+                        sandDryFactor = preset.dry
+                    )
+                }
+            }
+        )
+
+        UnitDecimalField(
+            label = "Price per CFT (Optional)",
+            value = state.sandPricePerCft,
+            prefixText = "$currencySymbol ",
+            placeholder = "0.00"
+        ) { v -> onUpdate { it.copy(sandPricePerCft = v) } }
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Cement", state.sandCementPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(sandCementPart = v) } }
+                UnitDecimalField("Sand", state.sandPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(sandPart = v) } }
+                UnitDecimalField("Aggregate", state.sandAggPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(sandAggPart = v) } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Dry Factor", state.sandDryFactor, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(sandDryFactor = v) } }
+                UnitDecimalField("Density", state.sandDensityKgM3, "kg/m³", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(sandDensityKgM3 = v) } }
+                UnitDecimalField("Wastage", state.sandWastagePct, "%", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(sandWastagePct = v) } }
             }
         }
     }
-    EstimateResultCard(
-        primaryLabel = "Estimated Sand Required",
+
+    EstimateHeroResultCard(
+        primaryLabel = "Sand Required",
         primaryValue = "${Formatters.formatNumber(est.sandVolumeCft, 1)} CFT",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Sand Volume (m³)" to "${Formatters.formatNumber(est.sandVolumeM3)} m³",
-            "Estimated Weight" to "${Formatters.formatNumber(est.sandWeightTons)} Tons",
-            "Dry Mix Volume" to "${Formatters.formatNumber(est.dryVolumeM3)} m³",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "Volume (Metric)" to "${Formatters.formatNumber(est.sandVolumeM3, 2)} m³",
+            "Approx. Weight" to "${Formatters.formatNumber(est.sandWeightTons, 2)} Tons"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Sand",
                     itemName = "River / Manufactured Sand",
-                    description = "Estimated ${Formatters.formatNumber(est.sandVolumeM3)} m³ (${Formatters.formatNumber(est.sandWeightTons)} tons)",
-                    quantity = String.format("%.1f", est.sandVolumeCft).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
+                    description = "${Formatters.formatNumber(est.sandVolumeM3, 2)} m³ (${Formatters.formatNumber(est.sandWeightTons, 2)} tons)",
+                    quantity = String.format(Locale.US, "%.1f", est.sandVolumeCft).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
                     unit = "CFT",
                     ratePerUnit = state.sandPricePerCft.toDoubleOrNull() ?: 0.0
                 )
@@ -406,55 +786,92 @@ private fun SandCalculatorView(
 private fun ConcreteCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.concreteEstimate
-    CalculatorCard(title = "Concrete Volume & Mix Estimator") {
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Concrete Slab & Beam Calculator",
+        subtitle = "Enter dimensions in ${u.displayName}"
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Length (m)", state.concLengthM, Modifier.weight(1f)) { v -> onUpdate { it.copy(concLengthM = v) } }
-            DecimalField("Width (m)", state.concWidthM, Modifier.weight(1f)) { v -> onUpdate { it.copy(concWidthM = v) } }
+            UnitDecimalField("Length", state.concLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(concLength = v) }
+            }
+            UnitDecimalField("Width", state.concWidth, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(concWidth = v) }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Depth / Thick (m)", state.concDepthM, Modifier.weight(1f)) { v -> onUpdate { it.copy(concDepthM = v) } }
-            DecimalField("No. of Members", state.concCount, Modifier.weight(1f)) { v -> onUpdate { it.copy(concCount = v) } }
+            UnitDecimalField("Thickness / Depth", state.concDepth, u.shortLabel, modifier = Modifier.weight(1.2f)) { v ->
+                onUpdate { it.copy(concDepth = v) }
+            }
+            UnitDecimalField("Count", state.concCount, "nos", modifier = Modifier.weight(0.8f)) { v ->
+                onUpdate { it.copy(concCount = v) }
+            }
         }
-        DecimalField("Rate per m³ (Optional, $currency)", state.concPricePerM3) { v ->
-            onUpdate { it.copy(concPricePerM3 = v) }
-        }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
+
+        QuickPresetRow(
+            label = "Concrete Grade",
+            presets = ConcreteGradePresets,
+            selectedPredicate = {
+                it.c == state.concCementPart && it.s == state.concSandPart && it.a == state.concAggPart
+            },
+            presetLabel = { it.label },
+            onSelect = { preset ->
+                onUpdate {
+                    it.copy(
+                        concCementPart = preset.c,
+                        concSandPart = preset.s,
+                        concAggPart = preset.a
+                    )
+                }
+            }
+        )
+
+        UnitDecimalField(
+            label = "Rate per m³ (Optional)",
+            value = state.concPricePerM3,
+            prefixText = "$currencySymbol ",
+            placeholder = "0.00"
+        ) { v -> onUpdate { it.copy(concPricePerM3 = v) } }
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Cement", state.concCementPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(concCementPart = v) } }
-                DecimalField("Sand", state.concSandPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(concSandPart = v) } }
-                DecimalField("Aggregate", state.concAggPart, Modifier.weight(1f)) { v -> onUpdate { it.copy(concAggPart = v) } }
+                UnitDecimalField("Cement", state.concCementPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(concCementPart = v) } }
+                UnitDecimalField("Sand", state.concSandPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(concSandPart = v) } }
+                UnitDecimalField("Aggregate", state.concAggPart, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(concAggPart = v) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Dry Factor", state.concDryFactor, Modifier.weight(1f)) { v -> onUpdate { it.copy(concDryFactor = v) } }
-                DecimalField("W/C Ratio", state.concWaterRatio, Modifier.weight(1f)) { v -> onUpdate { it.copy(concWaterRatio = v) } }
+                UnitDecimalField("Dry Factor", state.concDryFactor, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(concDryFactor = v) } }
+                UnitDecimalField("Water Ratio", state.concWaterRatio, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(concWaterRatio = v) } }
             }
         }
     }
-    EstimateResultCard(
-        primaryLabel = "Estimated Concrete Volume",
-        primaryValue = "${Formatters.formatNumber(est.wetVolumeM3)} m³",
+
+    EstimateHeroResultCard(
+        primaryLabel = "Concrete Volume",
+        primaryValue = "${Formatters.formatNumber(est.wetVolumeM3, 2)} m³",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Dry Volume" to "${Formatters.formatNumber(est.dryVolumeM3)} m³",
-            "Cement (50kg bags)" to "${est.cementBags} Bags",
-            "Sand" to "${Formatters.formatNumber(est.sandM3)} m³ (${Formatters.formatNumber(est.sandCft, 1)} CFT)",
-            "Coarse Aggregate" to "${Formatters.formatNumber(est.aggregateM3)} m³ (${Formatters.formatNumber(est.aggregateCft, 1)} CFT)",
-            "Water" to "${Formatters.formatNumber(est.waterLiters, 0)} Liters",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "In ${u.volumeLabel}" to "${Formatters.formatNumber(u.fromCubicMeters(est.wetVolumeM3), 1)} ${u.volumeLabel}",
+            "Cement (50kg Bags)" to "${est.cementBags} Bags",
+            "Sand" to "${Formatters.formatNumber(est.sandCft, 1)} CFT",
+            "Aggregate (Gravel)" to "${Formatters.formatNumber(est.aggregateCft, 1)} CFT",
+            "Water" to "${Formatters.formatNumber(est.waterLiters, 0)} Liters"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Concrete",
-                    itemName = "Ready-Mix / Site Concrete",
-                    description = "Mix ${state.concCementPart}:${state.concSandPart}:${state.concAggPart} (${est.cementBags} cement bags eq.)",
-                    quantity = String.format("%.2f", est.wetVolumeM3).toDoubleOrNull()?.coerceAtLeast(0.1) ?: 1.0,
+                    itemName = "Concrete Mix (${state.concCementPart}:${state.concSandPart}:${state.concAggPart})",
+                    description = "${est.cementBags} cement bags eq. · ${state.concLength}×${state.concWidth}×${state.concDepth} ${u.shortLabel}",
+                    quantity = String.format(Locale.US, "%.2f", est.wetVolumeM3).toDoubleOrNull()?.coerceAtLeast(0.1) ?: 1.0,
                     unit = "Cu.M",
                     ratePerUnit = state.concPricePerM3.toDoubleOrNull() ?: 0.0
                 )
@@ -467,48 +884,85 @@ private fun ConcreteCalculatorView(
 private fun FlooringCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.flooringEstimate
-    CalculatorCard(title = "Flooring Area & Tile Estimator") {
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Flooring & Tiles Calculator",
+        subtitle = "Enter room size in ${u.displayName}"
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Room Length (ft)", state.floorLengthFt, Modifier.weight(1f)) { v -> onUpdate { it.copy(floorLengthFt = v) } }
-            DecimalField("Room Width (ft)", state.floorWidthFt, Modifier.weight(1f)) { v -> onUpdate { it.copy(floorWidthFt = v) } }
+            UnitDecimalField("Room Length", state.floorLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(floorLength = v) }
+            }
+            UnitDecimalField("Room Width", state.floorWidth, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                onUpdate { it.copy(floorWidth = v) }
+            }
         }
-        DecimalField("Price per Sq.Ft (Optional, $currency)", state.floorPricePerSqFt) { v ->
-            onUpdate { it.copy(floorPricePerSqFt = v) }
+
+        QuickPresetRow(
+            label = "Standard Tile Size",
+            presets = TileSizePresets,
+            selectedPredicate = { it.lIn == state.tileLengthIn && it.wIn == state.tileWidthIn },
+            presetLabel = { it.label },
+            onSelect = { preset ->
+                onUpdate {
+                    it.copy(
+                        tileLengthIn = preset.lIn,
+                        tileWidthIn = preset.wIn,
+                        tilesPerBox = preset.perBox
+                    )
+                }
+            }
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            UnitDecimalField("Rooms", state.floorRoomCount, "nos", modifier = Modifier.weight(0.8f)) { v ->
+                onUpdate { it.copy(floorRoomCount = v) }
+            }
+            UnitDecimalField(
+                label = "Price / sq.ft",
+                value = state.floorPricePerSqFt,
+                prefixText = "$currencySymbol ",
+                placeholder = "0.00",
+                modifier = Modifier.weight(1.2f)
+            ) { v -> onUpdate { it.copy(floorPricePerSqFt = v) } }
         }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Tile L (in)", state.tileLengthIn, Modifier.weight(1f)) { v -> onUpdate { it.copy(tileLengthIn = v) } }
-                DecimalField("Tile W (in)", state.tileWidthIn, Modifier.weight(1f)) { v -> onUpdate { it.copy(tileWidthIn = v) } }
+                UnitDecimalField("Tile L", state.tileLengthIn, "in", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(tileLengthIn = v) } }
+                UnitDecimalField("Tile W", state.tileWidthIn, "in", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(tileWidthIn = v) } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Wastage %", state.floorWastagePct, Modifier.weight(1f)) { v -> onUpdate { it.copy(floorWastagePct = v) } }
-                DecimalField("Tiles / Box", state.tilesPerBox, Modifier.weight(1f)) { v -> onUpdate { it.copy(tilesPerBox = v) } }
+                UnitDecimalField("Wastage", state.floorWastagePct, "%", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(floorWastagePct = v) } }
+                UnitDecimalField("Tiles / Box", state.tilesPerBox, modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(tilesPerBox = v) } }
             }
         }
     }
-    EstimateResultCard(
+
+    EstimateHeroResultCard(
         primaryLabel = "Total Flooring Area (incl. wastage)",
-        primaryValue = "${Formatters.formatNumber(est.totalAreaWithWastageSqFt, 1)} Sq.Ft",
+        primaryValue = "${Formatters.formatNumber(est.totalAreaWithWastageSqFt, 1)} sq.ft",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Net Area" to "${Formatters.formatNumber(est.netAreaSqFt, 1)} Sq.Ft (${Formatters.formatNumber(est.totalAreaSqM, 1)} m²)",
-            "Estimated Tiles Needed" to "${est.tilesRequired} Tiles",
-            "Estimated Boxes" to "${est.boxesRequired} Boxes",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "Area (Metric)" to "${Formatters.formatNumber(est.totalAreaSqM, 1)} m²",
+            "Tiles Needed" to "${est.tilesRequired} Tiles",
+            "Boxes Needed" to "${est.boxesRequired} Boxes"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Flooring",
                     itemName = "Flooring Tiles (${state.tileLengthIn}×${state.tileWidthIn} in)",
                     description = "${est.tilesRequired} tiles / ${est.boxesRequired} boxes incl. ${state.floorWastagePct}% wastage",
-                    quantity = String.format("%.1f", est.totalAreaWithWastageSqFt).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
+                    quantity = String.format(Locale.US, "%.1f", est.totalAreaWithWastageSqFt).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
                     unit = "Sq.Ft",
                     ratePerUnit = state.floorPricePerSqFt.toDoubleOrNull() ?: 0.0
                 )
@@ -521,17 +975,62 @@ private fun FlooringCalculatorView(
 private fun PaintCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.paintEstimate
-    CalculatorCard(title = "Wall Paint Quantity Estimator") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DecimalField("Gross Wall Area (Sq.Ft)", state.paintAreaSqFt, Modifier.weight(1f)) { v -> onUpdate { it.copy(paintAreaSqFt = v) } }
-            DecimalField("Openings (Sq.Ft)", state.paintOpeningsSqFt, Modifier.weight(1f)) { v -> onUpdate { it.copy(paintOpeningsSqFt = v) } }
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Wall Paint Calculator",
+        subtitle = "Measure by room dimensions or enter total wall area in ${u.displayName}"
+    ) {
+        ModernSegmentedControl(
+            items = listOf(true, false),
+            selectedItem = state.paintByRoom,
+            itemLabel = { if (it) "By Room Size" else "Direct Wall Area" },
+            onItemSelected = { byRoom -> onUpdate { it.copy(paintByRoom = byRoom) } }
+        )
+
+        if (state.paintByRoom) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Room Length", state.paintRoomLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(paintRoomLength = v) }
+                }
+                UnitDecimalField("Room Width", state.paintRoomWidth, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(paintRoomWidth = v) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Wall Height", state.paintWallHeight, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(paintWallHeight = v) }
+                }
+                UnitDecimalField("Doors / Win", state.paintOpeningsArea, u.areaLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(paintOpeningsArea = v) }
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                UnitDecimalField("Wall Area", state.paintDirectArea, u.areaLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(paintDirectArea = v) }
+                }
+                UnitDecimalField("Doors / Win", state.paintOpeningsArea, u.areaLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(paintOpeningsArea = v) }
+                }
+            }
         }
+
+        QuickPresetRow(
+            label = "Paint Coats",
+            presets = listOf("1", "2", "3"),
+            selectedPredicate = { it == state.paintCoats },
+            presetLabel = { "$it Coat${if (it == "1") "" else "s"}" },
+            onSelect = { coats -> onUpdate { it.copy(paintCoats = coats) } }
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -543,34 +1042,37 @@ private fun PaintCalculatorView(
                 onCheckedChange = { checked -> onUpdate { it.copy(includePrimer = checked) } }
             )
         }
-        DecimalField("Price per Liter (Optional, $currency)", state.paintPricePerLiter) { v ->
-            onUpdate { it.copy(paintPricePerLiter = v) }
-        }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
+
+        UnitDecimalField(
+            label = "Price per Liter (Optional)",
+            value = state.paintPricePerLiter,
+            prefixText = "$currencySymbol ",
+            placeholder = "0.00"
+        ) { v -> onUpdate { it.copy(paintPricePerLiter = v) } }
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Coats", state.paintCoats, Modifier.weight(1f)) { v -> onUpdate { it.copy(paintCoats = v) } }
-                DecimalField("Coverage SqFt/L", state.paintCoverageSqFtL, Modifier.weight(1.2f)) { v -> onUpdate { it.copy(paintCoverageSqFtL = v) } }
-                DecimalField("Wastage %", state.paintWastagePct, Modifier.weight(1f)) { v -> onUpdate { it.copy(paintWastagePct = v) } }
+                UnitDecimalField("Coverage", state.paintCoverageSqFtL, "ft²/L", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(paintCoverageSqFtL = v) } }
+                UnitDecimalField("Wastage", state.paintWastagePct, "%", modifier = Modifier.weight(1f)) { v -> onUpdate { it.copy(paintWastagePct = v) } }
             }
         }
     }
-    EstimateResultCard(
-        primaryLabel = "Estimated Finish Paint",
+
+    EstimateHeroResultCard(
+        primaryLabel = "Finish Paint Needed",
         primaryValue = "${Formatters.formatNumber(est.paintLiters, 1)} Liters",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Net Paintable Area" to "${Formatters.formatNumber(est.netWallAreaSqFt, 1)} Sq.Ft",
-            "Total Coated Area" to "${Formatters.formatNumber(est.totalCoatedAreaSqFt, 1)} Sq.Ft",
-            "Estimated Primer" to "${Formatters.formatNumber(est.primerLiters, 1)} Liters",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "Net Paintable Area" to "${Formatters.formatNumber(est.netWallAreaSqFt, 0)} sq.ft",
+            "Primer Needed" to if (state.includePrimer) "${Formatters.formatNumber(est.primerLiters, 1)} Liters" else "Not included"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Paint",
-                    itemName = "Interior / Exterior Wall Paint",
-                    description = "${state.paintCoats} coats over ${Formatters.formatNumber(est.netWallAreaSqFt, 0)} sq.ft",
-                    quantity = String.format("%.1f", est.paintLiters).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
+                    itemName = "Wall Paint (${state.paintCoats} Coats)",
+                    description = "Over ${Formatters.formatNumber(est.netWallAreaSqFt, 0)} sq.ft${if (state.includePrimer) " + ${Formatters.formatNumber(est.primerLiters, 1)}L primer" else ""}",
+                    quantity = String.format(Locale.US, "%.1f", est.paintLiters).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
                     unit = "Liters",
                     ratePerUnit = state.paintPricePerLiter.toDoubleOrNull() ?: 0.0
                 )
@@ -583,52 +1085,91 @@ private fun PaintCalculatorView(
 private fun SteelCalculatorView(
     state: CalculatorsUiState,
     currency: String,
-    showAssumptions: Boolean,
-    onToggleAssumptions: () -> Unit,
+    currencySymbol: String,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
     onUpdate: ((CalculatorsUiState) -> CalculatorsUiState) -> Unit,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.steelEstimate
-    CalculatorCard(title = "Steel Reinforcement Estimator") {
+    val u = state.unit
+
+    CalculatorInputCard(
+        title = "Steel Reinforcement Calculator",
+        subtitle = "Quick built-up area estimate or exact rebar bar count (${u.displayName})"
+    ) {
         ModernSegmentedControl(
             items = listOf(false, true),
             selectedItem = state.steelByRebarMode,
-            itemLabel = { if (it) "By Rebar (D²/162.2)" else "By Built-Up Area" },
+            itemLabel = { if (it) "By Rebar Bars" else "By Floor Area" },
             onItemSelected = { rebar -> onUpdate { it.copy(steelByRebarMode = rebar) } }
         )
+
         if (!state.steelByRebarMode) {
-            DecimalField("Built-up Area (Sq.Ft)", state.steelAreaSqFt) { v -> onUpdate { it.copy(steelAreaSqFt = v) } }
-            DecimalField("Steel Factor (kg / Sq.Ft)", state.steelKgPerSqFt) { v -> onUpdate { it.copy(steelKgPerSqFt = v) } }
+            UnitDecimalField("Built-Up Area", state.steelArea, u.areaLabel) { v ->
+                onUpdate { it.copy(steelArea = v) }
+            }
+            QuickPresetRow(
+                label = "Structure Type (kg / sq.ft)",
+                presets = SteelDensityPresets,
+                selectedPredicate = { it.kgPerSqFt == state.steelKgPerSqFt },
+                presetLabel = { it.label },
+                onSelect = { preset -> onUpdate { it.copy(steelKgPerSqFt = preset.kgPerSqFt) } }
+            )
         } else {
+            QuickPresetRow(
+                label = "Bar Diameter",
+                presets = RebarDiameters,
+                selectedPredicate = { it == state.steelBarDiameterMm },
+                presetLabel = { "${it}mm" },
+                onSelect = { dia -> onUpdate { it.copy(steelBarDiameterMm = dia) } }
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecimalField("Diameter (mm)", state.steelBarDiameterMm, Modifier.weight(1f)) { v -> onUpdate { it.copy(steelBarDiameterMm = v) } }
-                DecimalField("Bar Length (m)", state.steelBarLengthM, Modifier.weight(1f)) { v -> onUpdate { it.copy(steelBarLengthM = v) } }
-                DecimalField("Bar Count", state.steelBarCount, Modifier.weight(1f)) { v -> onUpdate { it.copy(steelBarCount = v) } }
+                UnitDecimalField("Bar Length", state.steelBarLength, u.shortLabel, modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(steelBarLength = v) }
+                }
+                UnitDecimalField("Number of Bars", state.steelBarCount, "bars", modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(steelBarCount = v) }
+                }
             }
         }
-        DecimalField("Price per Kg (Optional, $currency)", state.steelPricePerKg) { v ->
-            onUpdate { it.copy(steelPricePerKg = v) }
-        }
-        AssumptionsToggle(showAssumptions, onToggleAssumptions)
-        if (showAssumptions) {
-            DecimalField("Cutting & Lapping Wastage %", state.steelWastagePct) { v -> onUpdate { it.copy(steelWastagePct = v) } }
+
+        UnitDecimalField(
+            label = "Price per Kg (Optional)",
+            value = state.steelPricePerKg,
+            prefixText = "$currencySymbol ",
+            placeholder = "0.00"
+        ) { v -> onUpdate { it.copy(steelPricePerKg = v) } }
+
+        AdvancedSettingsSection(expanded = showAdvanced, onToggle = onToggleAdvanced) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!state.steelByRebarMode) {
+                    UnitDecimalField("Factor", state.steelKgPerSqFt, "kg/ft²", modifier = Modifier.weight(1f)) { v ->
+                        onUpdate { it.copy(steelKgPerSqFt = v) }
+                    }
+                }
+                UnitDecimalField("Wastage", state.steelWastagePct, "%", modifier = Modifier.weight(1f)) { v ->
+                    onUpdate { it.copy(steelWastagePct = v) }
+                }
+            }
         }
     }
-    EstimateResultCard(
-        primaryLabel = "Estimated Steel Weight (incl. wastage)",
+
+    EstimateHeroResultCard(
+        primaryLabel = "Total Steel Weight",
         primaryValue = "${Formatters.formatNumber(est.weightWithWastageTons, 2)} Tons",
+        costHeadline = if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else null,
         rows = listOf(
-            "Total Weight (kg)" to "${Formatters.formatNumber(est.weightWithWastageKg, 1)} kg",
-            "Net Weight (excl. wastage)" to "${Formatters.formatNumber(est.totalWeightKg, 1)} kg",
-            "Estimated Cost" to if (est.estimatedCost > 0) Formatters.formatCurrency(est.estimatedCost, currency) else "Enter rate above"
+            "Total Weight (kg)" to "${Formatters.formatNumber(est.weightWithWastageKg, 0)} kg",
+            "Net Weight (excl. wastage)" to "${Formatters.formatNumber(est.totalWeightKg, 0)} kg"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Steel",
-                    itemName = "TMT Steel Reinforcement Bars",
-                    description = "Estimated ${Formatters.formatNumber(est.weightWithWastageTons, 2)} metric tons",
-                    quantity = String.format("%.1f", est.weightWithWastageKg).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
+                    itemName = if (state.steelByRebarMode) "TMT Steel Bars (${state.steelBarDiameterMm}mm)" else "TMT Steel Reinforcement",
+                    description = "Estimated ${Formatters.formatNumber(est.weightWithWastageTons, 2)} tons (${Formatters.formatNumber(est.weightWithWastageKg, 0)} kg)",
+                    quantity = String.format(Locale.US, "%.1f", est.weightWithWastageKg).toDoubleOrNull()?.coerceAtLeast(1.0) ?: 1.0,
                     unit = "Kg",
                     ratePerUnit = state.steelPricePerKg.toDoubleOrNull() ?: 0.0
                 )
@@ -641,14 +1182,18 @@ private fun SteelCalculatorView(
 private fun LabourCalculatorView(
     state: CalculatorsUiState,
     currency: String,
+    currencySymbol: String,
     viewModel: CalculatorsViewModel,
     onLogAsExpense: (ExpensePrefillDraft) -> Unit
 ) {
     val est = state.labourEstimate
-    CalculatorCard(title = "Labour Crew Cost Estimator") {
+    CalculatorInputCard(
+        title = "Labour Crew Calculator",
+        subtitle = "Add workers, daily wages & project days"
+    ) {
         state.labourRoles.forEachIndexed { idx, entry ->
             Surface(
-                shape = MaterialTheme.shapes.medium,
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -666,7 +1211,7 @@ private fun LabourCalculatorView(
                             onValueChange = { viewModel.updateLabourRole(idx, entry.copy(roleName = it)) },
                             label = { Text("Trade / Role") },
                             singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         )
                         if (state.labourRoles.size > 1) {
@@ -675,14 +1220,19 @@ private fun LabourCalculatorView(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DecimalField("Workers", entry.workers.toString(), Modifier.weight(1f)) { v ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UnitDecimalField("Workers", entry.workers.toString(), modifier = Modifier.weight(0.9f)) { v ->
                             viewModel.updateLabourRole(idx, entry.copy(workers = v.toIntOrNull() ?: 0))
                         }
-                        DecimalField("Rate/Day", entry.dailyRate.toBigDecimal().stripTrailingZeros().toPlainString(), Modifier.weight(1.2f)) { v ->
+                        UnitDecimalField(
+                            label = "Daily Rate",
+                            value = entry.dailyRate.toBigDecimal().stripTrailingZeros().toPlainString(),
+                            prefixText = "$currencySymbol ",
+                            modifier = Modifier.weight(1.2f)
+                        ) { v ->
                             viewModel.updateLabourRole(idx, entry.copy(dailyRate = v.toDoubleOrNull() ?: 0.0))
                         }
-                        DecimalField("Days", entry.days.toString(), Modifier.weight(1f)) { v ->
+                        UnitDecimalField("Days", entry.days.toString(), modifier = Modifier.weight(0.9f)) { v ->
                             viewModel.updateLabourRole(idx, entry.copy(days = v.toIntOrNull() ?: 0))
                         }
                     }
@@ -696,27 +1246,30 @@ private fun LabourCalculatorView(
             }
         }
 
-        TextButton(onClick = viewModel::addLabourRole) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Add Trade / Crew Role")
-        }
+        QuickPresetRow(
+            label = "Quick Add Trade",
+            presets = QuickLabourTrades,
+            selectedPredicate = { false },
+            presetLabel = { "+ ${it.first}" },
+            onSelect = { (name, rate) -> viewModel.addLabourRole(name, rate) }
+        )
 
-        DecimalField("Overtime / Contingency Buffer %", state.labourContingencyPct) { v ->
+        UnitDecimalField("Contingency / Overtime Buffer", state.labourContingencyPct, "%") { v ->
             viewModel.update { it.copy(labourContingencyPct = v) }
         }
     }
 
-    EstimateResultCard(
-        primaryLabel = "Total Estimated Labour Cost",
+    EstimateHeroResultCard(
+        primaryLabel = "Total Labour Cost",
         primaryValue = Formatters.formatCurrency(est.totalEstimatedCost, currency),
+        costHeadline = null,
         rows = listOf(
             "Total Worker-Days" to "${est.totalWorkerDays} man-days",
             "Base Crew Wages" to Formatters.formatCurrency(est.baseLabourCost, currency),
-            "Contingency (${state.labourContingencyPct}%)" to Formatters.formatCurrency(est.contingencyAmount, currency),
-            "Avg. Daily Burn Rate" to "${Formatters.formatCurrency(est.averageDailyBurn, currency)} / day"
+            "Buffer (${state.labourContingencyPct}%)" to Formatters.formatCurrency(est.contingencyAmount, currency),
+            "Avg. Daily Burn" to "${Formatters.formatCurrency(est.averageDailyBurn, currency)} / day"
         ),
-        onLog = {
+        onAddToExpense = {
             onLogAsExpense(
                 ExpensePrefillDraft(
                     categoryName = "Labour",
@@ -728,121 +1281,5 @@ private fun LabourCalculatorView(
                 )
             )
         }
-    )
-}
-
-@Composable
-private fun CalculatorCard(
-    title: String,
-    content: @Composable () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun AssumptionsToggle(expanded: Boolean, onToggle: () -> Unit) {
-    TextButton(onClick = onToggle, contentPadding = PaddingValues(0.dp)) {
-        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(if (expanded) "Hide Engineering Assumptions" else "Adjust Engineering Assumptions")
-    }
-}
-
-@Composable
-private fun EstimateResultCard(
-    primaryLabel: String,
-    primaryValue: String,
-    rows: List<Pair<String, String>>,
-    onLog: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = BlueprintHeroNavy,
-        shadowElevation = 4.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = primaryLabel.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFFDBA74),
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = primaryValue,
-                style = NumericDisplayStyle.copy(fontSize = 28.sp, lineHeight = 34.sp),
-                color = Color.White,
-                modifier = Modifier.testTag("calculator_primary_result")
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-                color = Color.White.copy(alpha = 0.14f)
-            )
-            rows.forEach { (k, v) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(k, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
-                    Text(v, style = NumericMediumStyle, color = Color.White)
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Button(
-                onClick = onLog,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("calculator_log_as_expense"),
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BlueprintHeroAccent,
-                    contentColor = Color.White
-                )
-            ) {
-                Icon(Icons.Filled.PostAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Log Estimate as Expense", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DecimalField(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    onValueChange: (String) -> Unit
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { input ->
-            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,3}$"))) {
-                onValueChange(input)
-            }
-        },
-        label = { Text(label, maxLines = 1) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier.fillMaxWidth()
     )
 }

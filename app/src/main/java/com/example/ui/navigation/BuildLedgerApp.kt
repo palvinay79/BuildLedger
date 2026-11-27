@@ -73,6 +73,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.auth.AuthSession
 import com.example.di.AppContainer
+import com.example.domain.calculator.MeasurementUnit
 import com.example.domain.pdf.GeneratedPdfResult
 import com.example.domain.util.Formatters
 import com.example.ui.calculators.CalculatorsScreen
@@ -88,10 +89,12 @@ import com.example.ui.projects.ProjectDetailScreen
 import com.example.ui.projects.ProjectFormScreen
 import com.example.ui.projects.ProjectsScreen
 import com.example.ui.projects.ProjectsViewModel
+import com.example.ui.projects.SiteManagementViewModel
 import com.example.ui.reports.ReportsScreen
 import com.example.ui.reports.ReportsViewModel
 import com.example.ui.settings.AccountSettingsSheet
 import com.example.ui.settings.CurrencySwitcherSheet
+import com.example.ui.settings.MeasurementUnitSheet
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
@@ -151,6 +154,8 @@ fun BuildLedgerApp(
         .collectAsStateWithLifecycle(initialValue = "USD")
     val availableCurrencies by container.currencyRepository.allCurrencies
         .collectAsStateWithLifecycle(initialValue = Formatters.builtInCurrencies)
+    val preferredMeasurementUnit by container.themePreferences.preferredMeasurementUnit
+        .collectAsStateWithLifecycle(initialValue = MeasurementUnit.FEET)
 
     val dashboardViewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.factory(
@@ -159,12 +164,16 @@ fun BuildLedgerApp(
         )
     )
     val projectsViewModel: ProjectsViewModel = viewModel(factory = ProjectsViewModel.factory(container.repository))
+    val siteManagementViewModel: SiteManagementViewModel = viewModel(
+        factory = SiteManagementViewModel.factory(container.siteManagementRepository)
+    )
     val expensesViewModel: ExpensesViewModel = viewModel(factory = ExpensesViewModel.factory(container.repository))
     val calculatorsViewModel: CalculatorsViewModel = viewModel()
     val reportsViewModel: ReportsViewModel = viewModel(factory = ReportsViewModel.factory(container.repository))
 
     var latestGeneratedPdf by remember { mutableStateOf<GeneratedPdfResult?>(null) }
     var showCurrencySheet by remember { mutableStateOf(false) }
+    var showMeasurementSheet by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
     val dashState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -273,6 +282,7 @@ fun BuildLedgerApp(
                                 ProjectDetailScreen(
                                     projectId = projectId,
                                     viewModel = projectsViewModel,
+                                    siteManagementViewModel = siteManagementViewModel,
                                     onNavigateBack = { navController.popBackStack() },
                                     onEditProject = { id -> navController.navigate(Routes.projectForm(id)) },
                                     onAddExpense = { id -> navController.navigate(Routes.expenseForm(projectId = id)) },
@@ -293,6 +303,9 @@ fun BuildLedgerApp(
                                                 snackbarHostState.showSnackbar("PDF generation failed: ${err.message}")
                                             }
                                         }
+                                    },
+                                    onShowMessage = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
                                 )
                             }
@@ -379,6 +392,13 @@ fun BuildLedgerApp(
                                 CalculatorsScreen(
                                     viewModel = calculatorsViewModel,
                                     defaultCurrencyCode = activeCurrencyCode,
+                                    defaultMeasurementUnit = preferredMeasurementUnit,
+                                    onSaveDefaultMeasurementUnit = { unit ->
+                                        scope.launch {
+                                            container.themePreferences.setPreferredMeasurementUnit(unit)
+                                            snackbarHostState.showSnackbar("Default measurement set to ${unit.displayName}")
+                                        }
+                                    },
                                     onLogAsExpense = { prefill ->
                                         expensesViewModel.setPrefillFromCalculator(prefill)
                                         navController.navigate(Routes.expenseForm(projectId = dashState.selectedProjectId))
@@ -462,13 +482,28 @@ fun BuildLedgerApp(
         )
     }
 
+    if (showMeasurementSheet) {
+        MeasurementUnitSheet(
+            activeUnit = preferredMeasurementUnit,
+            onSelectUnit = { unit ->
+                scope.launch {
+                    container.themePreferences.setPreferredMeasurementUnit(unit)
+                    snackbarHostState.showSnackbar("Default measurement set to ${unit.displayName}")
+                }
+            },
+            onDismiss = { showMeasurementSheet = false }
+        )
+    }
+
     if (showAccountSheet) {
         AccountSettingsSheet(
             session = session,
             activeCurrencyCode = activeCurrencyCode,
+            activeMeasurementUnit = preferredMeasurementUnit,
             themeMode = themeMode,
             onSelectThemeMode = onSelectThemeMode,
             onOpenCurrencySheet = { showCurrencySheet = true },
+            onOpenMeasurementSheet = { showMeasurementSheet = true },
             onSaveProfile = { fullName, country, phone, onDone ->
                 scope.launch {
                     container.authRepository.updateProfile(fullName, country, phone)

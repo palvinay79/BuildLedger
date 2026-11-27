@@ -19,9 +19,14 @@ import kotlinx.coroutines.launch
         ExpenseItemEntity::class,
         PaymentRecordEntity::class,
         LocalUserEntity::class,
-        CustomCurrencyEntity::class
+        CustomCurrencyEntity::class,
+        MaterialItemEntity::class,
+        MaterialTransactionEntity::class,
+        WorkerEntity::class,
+        WorkerAttendanceEntity::class,
+        WorkerPaymentEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BuildLedgerDatabase : RoomDatabase() {
@@ -31,6 +36,8 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
     abstract fun localUserDao(): LocalUserDao
     abstract fun customCurrencyDao(): CustomCurrencyDao
+    abstract fun materialInventoryDao(): MaterialInventoryDao
+    abstract fun labourDao(): LabourDao
 
     companion object {
         @Volatile
@@ -73,6 +80,125 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `material_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `projectId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `iconKey` TEXT NOT NULL,
+                        `lowStockThreshold` REAL NOT NULL,
+                        `defaultSupplier` TEXT NOT NULL,
+                        `lastUnitPrice` REAL NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_material_items_projectId` ON `material_items` (`projectId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `material_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `materialId` INTEGER NOT NULL,
+                        `projectId` INTEGER NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `quantity` REAL NOT NULL,
+                        `unitPrice` REAL NOT NULL,
+                        `totalCost` REAL NOT NULL,
+                        `supplierName` TEXT NOT NULL,
+                        `transactionDateMillis` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`materialId`) REFERENCES `material_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_material_transactions_materialId` ON `material_transactions` (`materialId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_material_transactions_projectId` ON `material_transactions` (`projectId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `workers` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `projectId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `phone` TEXT NOT NULL,
+                        `trade` TEXT NOT NULL,
+                        `roleType` TEXT NOT NULL,
+                        `payType` TEXT NOT NULL,
+                        `rate` REAL NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_workers_projectId` ON `workers` (`projectId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `worker_attendance` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `workerId` INTEGER NOT NULL,
+                        `projectId` INTEGER NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `dateMillis` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `dayWeight` REAL NOT NULL,
+                        `overtimeBonus` REAL NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`workerId`) REFERENCES `workers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_worker_attendance_workerId_dateKey` ON `worker_attendance` (`workerId`, `dateKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_worker_attendance_projectId` ON `worker_attendance` (`projectId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `worker_payments` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `workerId` INTEGER NOT NULL,
+                        `projectId` INTEGER NOT NULL,
+                        `paymentType` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `paymentDateMillis` INTEGER NOT NULL,
+                        `paymentMethod` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`workerId`) REFERENCES `workers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_worker_payments_workerId` ON `worker_payments` (`workerId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_worker_payments_projectId` ON `worker_payments` (`projectId`)"
+                )
+            }
+        }
+
         val DEFAULT_CATEGORIES: List<CategoryEntity> = listOf(
             CategoryEntity(name = "Cement", iconKey = "cement", colorHex = 0xFF607D8B, isDefault = true),
             CategoryEntity(name = "Sand", iconKey = "sand", colorHex = 0xFFD49A3A, isDefault = true),
@@ -100,7 +226,7 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
                     BuildLedgerDatabase::class.java,
                     "buildledger_construction.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

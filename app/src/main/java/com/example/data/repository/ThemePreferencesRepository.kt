@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.calculator.MeasurementUnit
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -16,6 +17,7 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 class ThemePreferencesRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val currencyKey = stringPreferencesKey("preferred_currency")
+    private val measurementUnitKey = stringPreferencesKey("preferred_measurement_unit")
     private val localUserIdKey = stringPreferencesKey("active_local_user_id")
 
     val themeMode: Flow<ThemeMode> = context.settingsDataStore.data.map { prefs ->
@@ -28,6 +30,10 @@ class ThemePreferencesRepository(private val context: Context) {
 
     val preferredCurrency: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[currencyKey]?.takeIf { it.isNotBlank() } ?: "USD"
+    }
+
+    val preferredMeasurementUnit: Flow<MeasurementUnit> = context.settingsDataStore.data.map { prefs ->
+        MeasurementUnit.fromKey(prefs[measurementUnitKey])
     }
 
     val activeLocalUserId: Flow<String?> = context.settingsDataStore.data.map { prefs ->
@@ -49,6 +55,12 @@ class ThemePreferencesRepository(private val context: Context) {
         if (clean.isEmpty()) return
         context.settingsDataStore.edit { prefs ->
             prefs[currencyKey] = clean
+        }
+    }
+
+    suspend fun setPreferredMeasurementUnit(unit: MeasurementUnit) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[measurementUnitKey] = unit.name
         }
     }
 

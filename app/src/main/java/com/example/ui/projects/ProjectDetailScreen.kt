@@ -58,27 +58,37 @@ import com.example.domain.util.Formatters
 import com.example.ui.components.BudgetProgressBar
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ModernSegmentedControl
 import com.example.ui.components.PaymentStatusBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.NumericDisplayStyle
 import com.example.ui.theme.NumericMediumStyle
 
+private enum class ProjectDetailTab(val label: String) {
+    OVERVIEW("Overview"),
+    MATERIALS("Materials"),
+    LABOUR("Labour")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectDetailScreen(
     projectId: Long,
     viewModel: ProjectsViewModel,
+    siteManagementViewModel: SiteManagementViewModel,
     onNavigateBack: () -> Unit,
     onEditProject: (Long) -> Unit,
     onAddExpense: (Long) -> Unit,
     onOpenExpenseDetail: (Long) -> Unit,
-    onGenerateProjectReportPdf: (ProjectEntity, List<ExpenseWithDetails>) -> Unit
+    onGenerateProjectReportPdf: (ProjectEntity, List<ExpenseWithDetails>) -> Unit,
+    onShowMessage: (String) -> Unit = {}
 ) {
     val detailFlow = remember(projectId) { viewModel.observeProjectDetail(projectId) }
     val state by detailFlow.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(ProjectDetailTab.OVERVIEW) }
 
     val project = state.project
 
@@ -140,23 +150,52 @@ fun ProjectDetailScreen(
             return@Scaffold
         }
 
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(innerPadding)
         ) {
-            // Financial Budget Overview Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
+            ModernSegmentedControl(
+                items = ProjectDetailTab.entries,
+                selectedItem = activeTab,
+                itemLabel = { it.label },
+                onItemSelected = { activeTab = it },
+                itemTestTag = { "project_tab_${it.name.lowercase()}" },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+
+            when (activeTab) {
+                ProjectDetailTab.MATERIALS -> {
+                    ProjectMaterialsTab(
+                        projectId = project.id,
+                        currencyCode = project.currencyCode,
+                        viewModel = siteManagementViewModel,
+                        onNotify = onShowMessage
+                    )
+                }
+                ProjectDetailTab.LABOUR -> {
+                    ProjectLabourTab(
+                        projectId = project.id,
+                        currencyCode = project.currencyCode,
+                        viewModel = siteManagementViewModel
+                    )
+                }
+                ProjectDetailTab.OVERVIEW -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Financial Budget Overview Card
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
@@ -361,6 +400,9 @@ fun ProjectDetailScreen(
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
+                    }
+                }
+            }
         }
     }
 

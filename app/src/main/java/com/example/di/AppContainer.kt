@@ -7,6 +7,7 @@ import com.example.data.local.BuildLedgerDatabase
 import com.example.data.repository.ConstructionRepository
 import com.example.data.repository.CurrencyRepository
 import com.example.data.repository.OfflineFirstConstructionRepository
+import com.example.data.repository.SiteManagementRepository
 import com.example.data.repository.ThemePreferencesRepository
 import com.example.domain.pdf.ConstructionPdfGenerator
 
@@ -19,6 +20,10 @@ class AppContainer(context: Context) {
 
     val repository: ConstructionRepository by lazy {
         OfflineFirstConstructionRepository(database)
+    }
+
+    val siteManagementRepository: SiteManagementRepository by lazy {
+        SiteManagementRepository(database, repository)
     }
 
     val themePreferences: ThemePreferencesRepository by lazy {

@@ -89,4 +89,149 @@ class ConstructionCalculationsTest {
         assertEquals(600.0, labour.baseLabourCost, 0.01)
         assertEquals(660.0, labour.totalEstimatedCost, 0.01)
     }
+
+    @Test
+    fun measurementUnit_conversionsAcrossFeetMetersCmInches() {
+        val tenFeetInMeters = com.example.domain.calculator.MeasurementUnit.FEET.lengthToMeters(10.0)
+        assertEquals(3.048, tenFeetInMeters, 0.001)
+
+        val oneMeterInCm = com.example.domain.calculator.MeasurementUnit.METERS
+            .convertLengthTo(1.0, com.example.domain.calculator.MeasurementUnit.CENTIMETERS)
+        assertEquals(100.0, oneMeterInCm, 0.001)
+
+        val twelveInchesInFeet = com.example.domain.calculator.MeasurementUnit.INCHES
+            .convertLengthTo(12.0, com.example.domain.calculator.MeasurementUnit.FEET)
+        assertEquals(1.0, twelveInchesInFeet, 0.001)
+
+        val tenSqMetersInSqFt = com.example.domain.calculator.MeasurementUnit.METERS.areaToSqFeet(10.0)
+        assertEquals(107.639, tenSqMetersInSqFt, 0.01)
+    }
+
+    @Test
+    fun siteInventory_calculatesPurchasedConsumedCurrentStockAndLowStock() {
+        val cement = com.example.data.local.MaterialItemEntity(
+            id = 1L,
+            projectId = 10L,
+            name = "Cement",
+            unit = "Bags",
+            lowStockThreshold = 25.0
+        )
+        val txs = listOf(
+            com.example.data.local.MaterialTransactionEntity(
+                id = 1L,
+                materialId = 1L,
+                projectId = 10L,
+                type = com.example.data.local.MaterialTxType.PURCHASE,
+                quantity = 100.0,
+                unitPrice = 400.0,
+                totalCost = 40000.0,
+                supplierName = "Apex Supplies"
+            ),
+            com.example.data.local.MaterialTransactionEntity(
+                id = 2L,
+                materialId = 1L,
+                projectId = 10L,
+                type = com.example.data.local.MaterialTxType.CONSUME,
+                quantity = 80.0
+            )
+        )
+        val overview = com.example.domain.calculator.SiteManagementCalculator.summarizeMaterials(
+            materials = listOf(cement),
+            transactions = txs
+        )
+        assertEquals(1, overview.totalMaterialsCount)
+        assertEquals(1, overview.lowStockCount)
+        val summary = overview.items.first()
+        assertEquals(100.0, summary.totalPurchased, 0.01)
+        assertEquals(80.0, summary.totalConsumed, 0.01)
+        assertEquals(20.0, summary.currentStock, 0.01)
+        assertEquals(400.0, summary.averageUnitPrice, 0.01)
+        assertEquals(8000.0, summary.remainingStockValue, 0.01)
+        assertTrue(summary.isLowStock)
+    }
+
+    @Test
+    fun sitePayroll_calculatesDailyWageOvertimeAdvancesAndContractPending() {
+        val now = System.currentTimeMillis()
+        val mason = com.example.data.local.WorkerEntity(
+            id = 1L,
+            projectId = 10L,
+            name = "Rajesh",
+            roleType = com.example.data.local.WorkerRoleType.WORKER,
+            payType = com.example.data.local.PayType.DAILY_WAGE,
+            rate = 800.0
+        )
+        val contractor = com.example.data.local.WorkerEntity(
+            id = 2L,
+            projectId = 10L,
+            name = "Tile Pro",
+            roleType = com.example.data.local.WorkerRoleType.CONTRACTOR,
+            payType = com.example.data.local.PayType.CONTRACT_RATE,
+            rate = 15000.0
+        )
+        val attendance = listOf(
+            com.example.data.local.WorkerAttendanceEntity(
+                id = 1L,
+                workerId = 1L,
+                projectId = 10L,
+                dateKey = "2026-11-26",
+                dateMillis = now,
+                status = com.example.data.local.AttendanceStatus.PRESENT,
+                dayWeight = 1.0,
+                overtimeBonus = 200.0
+            ),
+            com.example.data.local.WorkerAttendanceEntity(
+                id = 2L,
+                workerId = 1L,
+                projectId = 10L,
+                dateKey = "2026-11-25",
+                dateMillis = now,
+                status = com.example.data.local.AttendanceStatus.HALF_DAY,
+                dayWeight = 0.5,
+                overtimeBonus = 0.0
+            )
+        )
+        val payments = listOf(
+            com.example.data.local.WorkerPaymentEntity(
+                id = 1L,
+                workerId = 1L,
+                projectId = 10L,
+                paymentType = com.example.data.local.WorkerPaymentType.ADVANCE,
+                amount = 500.0,
+                paymentDateMillis = now
+            ),
+            com.example.data.local.WorkerPaymentEntity(
+                id = 2L,
+                workerId = 2L,
+                projectId = 10L,
+                paymentType = com.example.data.local.WorkerPaymentType.ADVANCE,
+                amount = 5000.0,
+                paymentDateMillis = now
+            )
+        )
+
+        val overview = com.example.domain.calculator.SiteManagementCalculator.summarizePayroll(
+            workers = listOf(mason, contractor),
+            attendance = attendance,
+            payments = payments,
+            period = com.example.domain.calculator.PayrollPeriod.WEEKLY,
+            selectedDateKey = "2026-11-26",
+            anchorMillis = now
+        )
+
+        val masonSummary = overview.workers.first { it.worker.id == 1L }
+        assertEquals(1.5, masonSummary.daysWorkedInPeriod, 0.01)
+        // 1.5 * 800 + 200 OT = 1400 earned; 500 advance -> 900 pending
+        assertEquals(1400.0, masonSummary.earnedInPeriod, 0.01)
+        assertEquals(500.0, masonSummary.totalAdvancesAllTime, 0.01)
+        assertEquals(900.0, masonSummary.overallPendingBalance, 0.01)
+
+        val contractorSummary = overview.workers.first { it.worker.id == 2L }
+        assertEquals(15000.0, contractorSummary.totalEarnedAllTime, 0.01)
+        assertEquals(10000.0, contractorSummary.overallPendingBalance, 0.01)
+
+        assertEquals(10900.0, overview.totalPendingWagesAllTime, 0.01)
+        assertEquals(1, overview.presentCountOnSelectedDate)
+    }
 }
+
