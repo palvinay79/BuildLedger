@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import com.example.data.local.CustomCurrencyDao
 import com.example.data.local.CustomCurrencyEntity
+import com.example.data.sync.CloudSyncEngine
+import com.example.data.sync.OfflineOnlySyncEngine
 import com.example.domain.util.CurrencyOption
 import com.example.domain.util.Formatters
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +13,8 @@ import java.util.Locale
 
 class CurrencyRepository(
     private val customCurrencyDao: CustomCurrencyDao,
-    private val preferences: ThemePreferencesRepository
+    private val preferences: ThemePreferencesRepository,
+    private val syncEngine: CloudSyncEngine = OfflineOnlySyncEngine()
 ) {
     val activeCurrencyCode: Flow<String> = preferences.preferredCurrency
 
@@ -60,6 +63,7 @@ class CurrencyRepository(
             name = cleanName.take(48)
         )
         customCurrencyDao.upsert(entity)
+        syncEngine.scheduleCustomCurrencyUpsert(cleanCode)
         val option = CurrencyOption(
             code = cleanCode,
             symbol = normalizedSymbol,
@@ -71,6 +75,8 @@ class CurrencyRepository(
     }
 
     suspend fun deleteCustomCurrency(code: String) {
-        customCurrencyDao.deleteByCode(code.trim().uppercase(Locale.US))
+        val clean = code.trim().uppercase(Locale.US)
+        customCurrencyDao.deleteByCode(clean)
+        syncEngine.scheduleCustomCurrencyDelete(clean)
     }
 }

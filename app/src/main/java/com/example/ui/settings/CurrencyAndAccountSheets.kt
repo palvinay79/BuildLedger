@@ -18,23 +18,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,8 +73,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.auth.AuthSession
 import com.example.data.auth.CountryCodeCatalog
 import com.example.data.auth.CountryCodeOption
+import com.example.data.sync.CloudSyncState
+import com.example.data.sync.CloudSyncStatus
 import com.example.domain.calculator.MeasurementUnit
 import com.example.domain.util.CurrencyOption
+import com.example.domain.util.Formatters
 import com.example.ui.components.ModernSegmentedControl
 import com.example.ui.theme.BlueprintHeroAccent
 import com.example.ui.theme.BlueprintHeroNavy
@@ -203,19 +213,23 @@ fun CurrencySwitcherSheet(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "App Currency",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Switch default currency or add your own",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Button(
@@ -224,8 +238,10 @@ fun CurrencySwitcherSheet(
                         addError = null
                     },
                     shape = RoundedCornerShape(999.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("toggle_add_currency_button")
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .testTag("toggle_add_currency_button")
                 ) {
                     Icon(
                         imageVector = if (showAddForm) Icons.Filled.Close else Icons.Filled.Add,
@@ -233,7 +249,13 @@ fun CurrencySwitcherSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (showAddForm) "Cancel" else "Add New", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (showAddForm) "Cancel" else "Add New",
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -319,13 +341,21 @@ fun CurrencySwitcherSheet(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag("save_custom_currency_button")
                         ) {
                             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save & Activate Currency", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Save & Activate Currency",
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -405,6 +435,18 @@ fun CurrencySwitcherSheet(
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ) {
+                                        Text(
+                                            text = Formatters.formatStyleBadge(option.code),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
                                     if (option.isCustom) {
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
@@ -570,10 +612,12 @@ fun MeasurementUnitSheet(
 @Composable
 fun AccountSettingsSheet(
     session: AuthSession,
+    syncStatus: CloudSyncStatus,
     activeCurrencyCode: String,
     activeMeasurementUnit: MeasurementUnit,
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onSyncNow: () -> Unit,
     onOpenCurrencySheet: () -> Unit,
     onOpenMeasurementSheet: () -> Unit,
     onSaveProfile: (fullName: String, country: CountryCodeOption, phone: String, onDone: (String?) -> Unit) -> Unit,
@@ -596,10 +640,11 @@ fun AccountSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Profile Hero Strip
             Row(
@@ -642,12 +687,119 @@ fun AccountSettingsSheet(
                         modifier = Modifier.padding(top = 4.dp)
                     ) {
                         Text(
-                            text = if (session.isGoogleAccount) "Google Account · Cloud Profile" else "Portal Account",
+                            text = if (session.isGoogleAccount) "Google Account · Firebase Cloud Sync" else "Local Portal Account",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
+                    }
+                }
+            }
+
+            // Data Storage & Firebase Cloud Sync Card
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_cloud_sync_card"),
+                shape = RoundedCornerShape(16.dp),
+                color = if (session.isGoogleAccount) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (session.isGoogleAccount) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = when {
+                            !session.isGoogleAccount -> Icons.Filled.PhoneAndroid
+                            syncStatus.state == CloudSyncState.SYNCING -> Icons.Filled.CloudSync
+                            else -> Icons.Filled.CloudDone
+                        },
+                        contentDescription = null,
+                        tint = if (session.isGoogleAccount) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (session.isGoogleAccount) {
+                                "Firebase Cloud + Device Storage"
+                            } else {
+                                "Saved on This Device Only"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val detailText = when {
+                            !session.isGoogleAccount ->
+                                "Sign in with Google to back up projects, expenses, materials & labour to Firebase Cloud."
+                            syncStatus.state == CloudSyncState.SYNCING ->
+                                "Syncing projects, expenses, materials & labour..."
+                            syncStatus.state == CloudSyncState.ERROR ->
+                                syncStatus.errorMessage ?: "Sync paused — safely cached on device."
+                            syncStatus.lastSyncedAtMillis != null ->
+                                "${syncStatus.summary.ifBlank { "Backed up to Firebase" }} · ${Formatters.formatDate(syncStatus.lastSyncedAtMillis)}"
+                            else ->
+                                "Projects, expenses, materials & labour auto-sync to Firebase."
+                        }
+                        Text(
+                            text = detailText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (session.isGoogleAccount) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(enabled = syncStatus.state != CloudSyncState.SYNCING) {
+                                    onSyncNow()
+                                }
+                                .testTag("settings_sync_now_button"),
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (syncStatus.state == CloudSyncState.SYNCING) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Sync,
+                                        contentDescription = "Sync Now",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (syncStatus.state == CloudSyncState.SYNCING) "Syncing" else "Sync",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -673,9 +825,10 @@ fun AccountSettingsSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -684,12 +837,19 @@ fun AccountSettingsSheet(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
-                        Column {
-                            Text("Default Currency", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Switch or add custom currencies",
+                                text = "Default Currency",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Switch or add custom currencies",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -702,6 +862,9 @@ fun AccountSettingsSheet(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
@@ -727,9 +890,10 @@ fun AccountSettingsSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -738,12 +902,19 @@ fun AccountSettingsSheet(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
-                        Column {
-                            Text("Default Measurement", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Feet, meters, cm, or inches for calculators",
+                                text = "Default Measurement",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Feet, meters, cm, or inches for calculators",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -756,6 +927,9 @@ fun AccountSettingsSheet(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
@@ -821,7 +995,9 @@ fun AccountSettingsSheet(
                             Text(
                                 text = editCountry.dialCode,
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
@@ -829,7 +1005,7 @@ fun AccountSettingsSheet(
                     OutlinedTextField(
                         value = editPhone,
                         onValueChange = { editPhone = it.filter { ch -> ch.isDigit() || ch == ' ' || ch == '-' }.take(18) },
-                        label = { Text("Mobile Number") },
+                        label = { Text("Mobile Number", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -857,11 +1033,18 @@ fun AccountSettingsSheet(
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                     ) {
-                        Text("Save Profile", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Save Profile",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = {
@@ -869,15 +1052,22 @@ fun AccountSettingsSheet(
                             onSignOut()
                         },
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                         modifier = Modifier
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("sign_out_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sign Out", fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Sign Out",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

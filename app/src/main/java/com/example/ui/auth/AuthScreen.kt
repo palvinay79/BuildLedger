@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -134,41 +136,53 @@ fun AuthScreen(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Brand Crest
-            Box(
-                modifier = Modifier
-                    .size(60.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(BlueprintHeroNavy, BlueprintHeroSlate)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
+            // Brand Crest (Architecture Cap Icon)
+            Surface(
+                modifier = Modifier.size(72.dp),
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.22f)),
+                shadowElevation = 6.dp
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Foundation,
-                    contentDescription = "BuildLedger",
-                    tint = BlueprintHeroAccent,
-                    modifier = Modifier.size(32.dp)
+                Image(
+                    painter = painterResource(id = R.drawable.ic_buildledger_cap_fg_1795771104337),
+                    contentDescription = "BuildLedger: Construction",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "BuildLedger",
-                style = MaterialTheme.typography.headlineLarge,
+                text = "BuildLedger: Construction",
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = Color.White,
+                textAlign = TextAlign.Center
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Construction Cost & Project Portal",
+                text = "Build Smarter. Track Every Expense.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.80f)
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.88f),
+                textAlign = TextAlign.Center
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+            ) {
+                Text(
+                    text = "Construction Management",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Elevated Auth Card
             Surface(
@@ -198,7 +212,7 @@ fun AuthScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(enabled = !state.isLoading && !state.isGoogleLoading) {
                                 viewModel.signInWithGoogle(context)
@@ -209,7 +223,9 @@ fun AuthScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -238,7 +254,10 @@ fun AuthScreen(
                                     text = "Continue with Google",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -318,7 +337,9 @@ fun AuthScreen(
                                                 text = state.selectedCountry.dialCode,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                             Icon(
                                                 imageVector = Icons.Filled.KeyboardArrowDown,
@@ -438,14 +459,14 @@ fun AuthScreen(
                         onClick = viewModel::submitCredentials,
                         enabled = !state.isLoading && !state.isGoogleLoading,
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = BlueprintHeroAccent,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                             .testTag("auth_submit_button")
                     ) {
                         if (state.isLoading) {
@@ -458,7 +479,10 @@ fun AuthScreen(
                             Text(
                                 text = if (state.mode == AuthMode.LOGIN) "Sign In to Portal" else "Create Account",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

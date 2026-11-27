@@ -1,6 +1,6 @@
 {
-  "name": "BuildLedger",
-  "description": "Construction cost calculator, project budget tracker, expense manager, and native PDF report generator.",
+  "name": "BuildLedger: Construction",
+  "description": "Construction Management — Construction Project Tracker, Expense Manager, Cost Calculator & Quotation Maker. Build Smarter. Track Every Expense.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

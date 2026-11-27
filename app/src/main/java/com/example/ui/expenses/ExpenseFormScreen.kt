@@ -9,11 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -71,6 +74,7 @@ import com.example.domain.util.ReceiptFileHelper
 import com.example.ui.components.DatePickerOutlinedField
 import com.example.ui.components.DropdownSelectorField
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ModernSegmentedControl
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.NumericDisplayStyle
 import com.example.ui.theme.NumericMediumStyle
@@ -240,22 +244,26 @@ fun ExpenseFormScreen(
                     )
                     TextButton(
                         onClick = { showCategoryManager = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("expense_form_add_category")
                     ) {
-                        Text("+ Custom")
+                        Text("+ Custom", maxLines = 1, softWrap = false)
                     }
                 }
 
                 // Section 2: Multiple Line Items
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Line Items (${form.items.size})",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     TextButton(
                         onClick = {
@@ -264,11 +272,12 @@ fun ExpenseFormScreen(
                                 itemsError = null
                             )
                         },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("add_line_item_button")
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Item")
+                        Text("Add Item", maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -454,19 +463,19 @@ fun ExpenseFormScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PaymentStatus.all.forEach { status ->
-                        FilterChip(
-                            selected = form.paymentStatus == status,
-                            onClick = { form = form.copy(paymentStatus = status, paymentError = null) },
-                            label = { Text(PaymentStatus.label(status)) },
-                            modifier = Modifier.weight(1f)
-                        )
+                ModernSegmentedControl(
+                    items = PaymentStatus.all,
+                    selectedItem = form.paymentStatus,
+                    itemLabel = { status ->
+                        when (status) {
+                            PaymentStatus.PARTIALLY_PAID -> "Partial"
+                            else -> PaymentStatus.label(status)
+                        }
+                    },
+                    onItemSelected = { status ->
+                        form = form.copy(paymentStatus = status, paymentError = null)
                     }
-                }
+                )
 
                 if (form.paymentStatus == PaymentStatus.PARTIALLY_PAID) {
                     OutlinedTextField(
@@ -545,15 +554,32 @@ fun ExpenseFormScreen(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                         )
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp)
                                 ) {
-                                    Text("Replace Photo")
+                                    Text(
+                                        text = "Replace Photo",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 TextButton(
                                     onClick = { form = form.copy(receiptImagePath = null) },
-                                    modifier = Modifier.weight(1f)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp)
                                 ) {
-                                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                                    Text(
+                                        text = "Remove",
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -565,13 +591,20 @@ fun ExpenseFormScreen(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("attach_receipt_button")
                     ) {
-                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
+                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Attach Bill / Receipt Image")
+                        Text(
+                            text = "Attach Bill / Receipt Image",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -585,14 +618,20 @@ fun ExpenseFormScreen(
                             onValidationError = { updated -> form = updated }
                         )
                     },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("save_expense_button")
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = null)
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isEditing) "Update Expense" else "Save Expense")
+                    Text(
+                        text = if (isEditing) "Update Expense" else "Save Expense",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))

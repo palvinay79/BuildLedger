@@ -10,10 +10,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -170,7 +172,10 @@ fun PaymentStatusBadge(
                 text = PaymentStatus.label(status),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = fg
+                color = fg,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -317,7 +322,7 @@ fun <T> ModernSegmentedControl(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onItemSelected(item) }
                         .then(if (tag.isNotEmpty()) Modifier.testTag(tag) else Modifier),
@@ -325,13 +330,18 @@ fun <T> ModernSegmentedControl(
                     color = bg,
                     shadowElevation = if (selected) 2.dp else 0.dp
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
                             text = itemLabel(item),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = fg,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -360,7 +370,7 @@ fun ModernPillChip(
 
     Surface(
         modifier = modifier
-            .height(36.dp)
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
@@ -369,7 +379,7 @@ fun ModernPillChip(
         shadowElevation = if (selected) 2.dp else 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -387,6 +397,7 @@ fun ModernPillChip(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = fg,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -480,21 +491,30 @@ fun SectionHeader(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         if (actionLabel != null && onActionClick != null) {
-            TextButton(onClick = onActionClick) {
+            TextButton(
+                onClick = onActionClick,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) {
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -554,9 +574,17 @@ fun EmptyStateCard(
                 Button(
                     onClick = onAction,
                     shape = RoundedCornerShape(999.dp),
-                    modifier = if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier)
                 ) {
-                    Text(actionLabel, modifier = Modifier.padding(horizontal = 8.dp))
+                    Text(
+                        text = actionLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -586,6 +614,7 @@ fun ConfirmActionDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 colors = if (isDestructive) {
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -594,15 +623,25 @@ fun ConfirmActionDialog(
                 } else ButtonDefaults.buttonColors(),
                 modifier = Modifier.testTag("dialog_confirm_button")
             ) {
-                Text(confirmLabel)
+                Text(
+                    text = confirmLabel,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.testTag("dialog_cancel_button")
             ) {
-                Text("Cancel")
+                Text(
+                    text = "Cancel",
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     )
@@ -624,7 +663,8 @@ fun DatePickerOutlinedField(
             value = Formatters.formatDate(dateMillis),
             onValueChange = {},
             readOnly = true,
-            label = { Text(label) },
+            singleLine = true,
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = {
                 Icon(
                     imageVector = Icons.Filled.CalendarToday,
@@ -691,7 +731,8 @@ fun <T> DropdownSelectorField(
             value = selectedLabel,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label) },
+            singleLine = true,
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             isError = errorText != null,
             supportingText = errorText?.let { err -> { Text(err) } },

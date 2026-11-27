@@ -646,7 +646,7 @@ class ConstructionPdfGenerator(private val context: Context) {
             textPaint(7.5f, COLOR_SLATE)
         )
         canvas.drawText(
-            "Generated via BuildLedger on $generatedOn",
+            "Generated via BuildLedger: Construction on $generatedOn",
             MARGIN_H,
             topY + 27f,
             textPaint(7.5f, COLOR_SLATE)

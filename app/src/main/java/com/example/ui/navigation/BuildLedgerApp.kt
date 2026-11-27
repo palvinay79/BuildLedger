@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -156,6 +157,14 @@ fun BuildLedgerApp(
         .collectAsStateWithLifecycle(initialValue = Formatters.builtInCurrencies)
     val preferredMeasurementUnit by container.themePreferences.preferredMeasurementUnit
         .collectAsStateWithLifecycle(initialValue = MeasurementUnit.FEET)
+    val syncStatus by container.cloudSyncEngine.status.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(session.uid, session.isGoogleAccount) {
+        container.cloudSyncEngine.updateAccountMode(session.isGoogleAccount)
+        if (session.isGoogleAccount) {
+            container.cloudSyncEngine.syncAll()
+        }
+    }
 
     val dashboardViewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.factory(
@@ -395,7 +404,7 @@ fun BuildLedgerApp(
                                     defaultMeasurementUnit = preferredMeasurementUnit,
                                     onSaveDefaultMeasurementUnit = { unit ->
                                         scope.launch {
-                                            container.themePreferences.setPreferredMeasurementUnit(unit)
+                                            container.authRepository.syncPreferredMeasurementUnit(unit)
                                             snackbarHostState.showSnackbar("Default measurement set to ${unit.displayName}")
                                         }
                                     },
@@ -487,7 +496,7 @@ fun BuildLedgerApp(
             activeUnit = preferredMeasurementUnit,
             onSelectUnit = { unit ->
                 scope.launch {
-                    container.themePreferences.setPreferredMeasurementUnit(unit)
+                    container.authRepository.syncPreferredMeasurementUnit(unit)
                     snackbarHostState.showSnackbar("Default measurement set to ${unit.displayName}")
                 }
             },
@@ -498,10 +507,24 @@ fun BuildLedgerApp(
     if (showAccountSheet) {
         AccountSettingsSheet(
             session = session,
+            syncStatus = syncStatus,
             activeCurrencyCode = activeCurrencyCode,
             activeMeasurementUnit = preferredMeasurementUnit,
             themeMode = themeMode,
             onSelectThemeMode = onSelectThemeMode,
+            onSyncNow = {
+                scope.launch {
+                    container.cloudSyncEngine.syncAll()
+                        .onSuccess { msg ->
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                        .onFailure { err ->
+                            snackbarHostState.showSnackbar(
+                                err.localizedMessage ?: "Cloud sync paused — data is safe on device."
+                            )
+                        }
+                }
+            },
             onOpenCurrencySheet = { showCurrencySheet = true },
             onOpenMeasurementSheet = { showMeasurementSheet = true },
             onSaveProfile = { fullName, country, phone, onDone ->
@@ -612,7 +635,9 @@ private fun TranslucentFloatingTabBar(
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Box(
                             modifier = Modifier

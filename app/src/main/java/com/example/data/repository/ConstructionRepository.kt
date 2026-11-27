@@ -104,20 +104,27 @@ class OfflineFirstConstructionRepository(
         projectDao.getProjectById(projectId)
 
     override suspend fun saveProject(project: ProjectEntity): Long {
-        return if (project.id == 0L) {
+        val savedId = if (project.id == 0L) {
             projectDao.insertProject(project.copy(updatedAt = System.currentTimeMillis()))
         } else {
             projectDao.updateProject(project.copy(updatedAt = System.currentTimeMillis()))
             project.id
         }
+        syncEngine.scheduleProjectUpsert(savedId)
+        return savedId
     }
 
     override suspend fun setProjectArchived(projectId: Long, archived: Boolean) {
         projectDao.setArchived(projectId, archived)
+        syncEngine.scheduleProjectUpsert(projectId)
     }
 
     override suspend fun deleteProject(projectId: Long) {
+        val existing = projectDao.getProjectById(projectId)
         projectDao.deleteProjectById(projectId)
+        if (existing != null) {
+            syncEngine.scheduleProjectDelete(existing.syncId)
+        }
     }
 
     override suspend fun countExpensesForProject(projectId: Long): Int =
@@ -133,7 +140,7 @@ class OfflineFirstConstructionRepository(
             return Result.failure(IllegalArgumentException("A category named \"$trimmed\" already exists."))
         }
         return runCatching {
-            categoryDao.insertCategory(
+            val id = categoryDao.insertCategory(
                 CategoryEntity(
                     name = trimmed,
                     iconKey = "custom",
@@ -141,6 +148,8 @@ class OfflineFirstConstructionRepository(
                     isDefault = false
                 )
             )
+            syncEngine.scheduleCustomCategoryUpsert(trimmed)
+            id
         }
     }
 
@@ -148,7 +157,10 @@ class OfflineFirstConstructionRepository(
         if (category.isDefault) {
             return Result.failure(IllegalArgumentException("Default categories cannot be deleted."))
         }
-        return runCatching { categoryDao.deleteCategory(category) }
+        return runCatching {
+            categoryDao.deleteCategory(category)
+            syncEngine.scheduleCustomCategoryDelete(category.syncId)
+        }
     }
 
     override suspend fun saveExpense(
@@ -184,15 +196,21 @@ class OfflineFirstConstructionRepository(
             supplierContact = expense.supplierContact.trim(),
             updatedAt = System.currentTimeMillis()
         )
-        return expenseDao.saveExpenseWithItems(
+        val savedId = expenseDao.saveExpenseWithItems(
             expense = preparedExpense,
             items = items,
             recordInitialPayment = true
         )
+        syncEngine.scheduleExpenseUpsert(savedId)
+        return savedId
     }
 
     override suspend fun deleteExpense(expenseId: Long) {
+        val existing = expenseDao.getExpenseById(expenseId)
         expenseDao.deleteExpenseById(expenseId)
+        if (existing != null) {
+            syncEngine.scheduleExpenseDelete(existing.expense.syncId)
+        }
     }
 
     override suspend fun getExpenseById(expenseId: Long): ExpenseWithDetails? =

@@ -9,6 +9,7 @@ import com.example.data.auth.AuthResult
 import com.example.data.auth.AuthSession
 import com.example.data.auth.CountryCodeCatalog
 import com.example.data.auth.CountryCodeOption
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +43,8 @@ class AuthViewModel(
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
+    private var silentSignInJob: Job? = null
+
     fun setMode(mode: AuthMode) {
         _uiState.update { it.copy(mode = mode, errorMessage = null) }
     }
@@ -72,18 +75,29 @@ class AuthViewModel(
     }
 
     fun attemptSilentSignIn(activityContext: Context) {
-        viewModelScope.launch {
+        if (silentSignInJob?.isActive == true) return
+        silentSignInJob = viewModelScope.launch {
             authRepository.attemptSilentGoogleSignIn(activityContext)
         }
     }
 
     fun signInWithGoogle(activityContext: Context) {
         if (_uiState.value.isLoading || _uiState.value.isGoogleLoading) return
+        // Cancel any in-flight silent credential request so it never collides with interactive sign-in
+        silentSignInJob?.cancel()
+        silentSignInJob = null
         viewModelScope.launch {
             _uiState.update { it.copy(isGoogleLoading = true, errorMessage = null) }
             when (val result = authRepository.signInWithGoogle(activityContext)) {
-                is AuthResult.Success -> _uiState.update { it.copy(isGoogleLoading = false, errorMessage = null) }
-                AuthResult.Cancelled -> _uiState.update { it.copy(isGoogleLoading = false, errorMessage = null) }
+                is AuthResult.Success -> _uiState.update {
+                    it.copy(isGoogleLoading = false, errorMessage = null)
+                }
+                AuthResult.Cancelled -> _uiState.update {
+                    it.copy(
+                        isGoogleLoading = false,
+                        errorMessage = "Sign-in was cancelled. Please select a Google account to continue."
+                    )
+                }
                 is AuthResult.Error -> _uiState.update {
                     it.copy(isGoogleLoading = false, errorMessage = result.message)
                 }

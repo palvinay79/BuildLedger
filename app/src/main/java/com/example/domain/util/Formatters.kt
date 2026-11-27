@@ -101,6 +101,56 @@ object Formatters {
         "Lump Sum"
     )
 
+    enum class CurrencyNumberSystem(val shortScaleBadge: String) {
+        SOUTH_ASIAN("L / Cr"),
+        WESTERN_SHORT_SCALE("K / M / B"),
+        EAST_ASIAN_JP("万 / 億"),
+        EAST_ASIAN_CN("万 / 亿"),
+        EAST_ASIAN_KR("만 / 억"),
+        INDONESIAN("rb / jt / M")
+    }
+
+    data class CurrencyFormattingProfile(
+        val numberSystem: CurrencyNumberSystem,
+        val fractionDigits: Int
+    )
+
+    fun formattingProfileFor(currencyCode: String): CurrencyFormattingProfile {
+        return when (currencyCode.trim().uppercase(Locale.US)) {
+            "INR", "PKR", "BDT", "NPR", "LKR" -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.SOUTH_ASIAN,
+                fractionDigits = 2
+            )
+            "JPY" -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.EAST_ASIAN_JP,
+                fractionDigits = 0
+            )
+            "CNY" -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.EAST_ASIAN_CN,
+                fractionDigits = 2
+            )
+            "KRW" -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.EAST_ASIAN_KR,
+                fractionDigits = 0
+            )
+            "IDR" -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.INDONESIAN,
+                fractionDigits = 0
+            )
+            "VND", "CLP", "HUF", "ISK", "UGX", "RWF" -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.WESTERN_SHORT_SCALE,
+                fractionDigits = 0
+            )
+            else -> CurrencyFormattingProfile(
+                numberSystem = CurrencyNumberSystem.WESTERN_SHORT_SCALE,
+                fractionDigits = 2
+            )
+        }
+    }
+
+    fun formatStyleBadge(currencyCode: String): String =
+        formattingProfileFor(currencyCode).numberSystem.shortScaleBadge
+
     fun symbolFor(currencyCode: String): String {
         val normalized = currencyCode.trim().uppercase(Locale.US)
         return customCurrencyRegistry.firstOrNull {
@@ -112,24 +162,110 @@ object Formatters {
 
     fun formatCurrency(amount: Double, currencyCode: String = "USD"): String {
         val symbol = symbolFor(currencyCode)
-        val formatter = NumberFormat.getNumberInstance(Locale.US).apply {
-            minimumFractionDigits = 2
-            maximumFractionDigits = 2
+        val profile = formattingProfileFor(currencyCode)
+        val threshold = if (profile.fractionDigits == 0) 0.5 else 0.004
+        val sign = if (amount < -threshold) "-" else ""
+        val absVal = abs(amount)
+        val formattedNumber = when (profile.numberSystem) {
+            CurrencyNumberSystem.SOUTH_ASIAN -> formatIndianGrouped(absVal, profile.fractionDigits)
+            else -> formatWesternGrouped(absVal, profile.fractionDigits)
         }
-        val sign = if (amount < -0.004) "-" else ""
-        return "$sign$symbol${formatter.format(abs(amount))}"
+        return "$sign$symbol$formattedNumber"
     }
 
     fun formatCompactCurrency(amount: Double, currencyCode: String = "USD"): String {
         val symbol = symbolFor(currencyCode)
+        val profile = formattingProfileFor(currencyCode)
+        val threshold = if (profile.fractionDigits == 0) 0.5 else 0.004
         val absVal = abs(amount)
-        val sign = if (amount < -0.004) "-" else ""
-        return when {
-            absVal >= 1_000_000_000 -> String.format(Locale.US, "%s%s%.2fB", sign, symbol, absVal / 1_000_000_000.0)
-            absVal >= 1_000_000 -> String.format(Locale.US, "%s%s%.2fM", sign, symbol, absVal / 1_000_000.0)
-            absVal >= 10_000 -> String.format(Locale.US, "%s%s%.1fK", sign, symbol, absVal / 1_000.0)
-            else -> formatCurrency(amount, currencyCode)
+        val sign = if (amount < -threshold) "-" else ""
+
+        return when (profile.numberSystem) {
+            CurrencyNumberSystem.SOUTH_ASIAN -> when {
+                absVal >= 1_00_00_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_00_00_000.0, 2)}Cr"
+                absVal >= 1_00_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_00_000.0, 2)}L"
+                absVal >= 10_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000.0, 1)}K"
+                else -> formatCompactSmallCurrency(amount, currencyCode, profile)
+            }
+            CurrencyNumberSystem.EAST_ASIAN_JP -> when {
+                absVal >= 1_000_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000_000.0, 2)}兆"
+                absVal >= 100_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 100_000_000.0, 2)}億"
+                absVal >= 10_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 10_000.0, 1)}万"
+                else -> formatCompactSmallCurrency(amount, currencyCode, profile)
+            }
+            CurrencyNumberSystem.EAST_ASIAN_CN -> when {
+                absVal >= 1_000_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000_000.0, 2)}万亿"
+                absVal >= 100_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 100_000_000.0, 2)}亿"
+                absVal >= 10_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 10_000.0, 1)}万"
+                else -> formatCompactSmallCurrency(amount, currencyCode, profile)
+            }
+            CurrencyNumberSystem.EAST_ASIAN_KR -> when {
+                absVal >= 1_000_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000_000.0, 2)}조"
+                absVal >= 100_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 100_000_000.0, 2)}억"
+                absVal >= 10_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 10_000.0, 1)}만"
+                else -> formatCompactSmallCurrency(amount, currencyCode, profile)
+            }
+            CurrencyNumberSystem.INDONESIAN -> when {
+                absVal >= 1_000_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000_000.0, 2)}T"
+                absVal >= 1_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000.0, 2)}M"
+                absVal >= 1_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000.0, 2)}jt"
+                absVal >= 10_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000.0, 1)}rb"
+                else -> formatCompactSmallCurrency(amount, currencyCode, profile)
+            }
+            CurrencyNumberSystem.WESTERN_SHORT_SCALE -> when {
+                absVal >= 1_000_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000_000.0, 2)}T"
+                absVal >= 1_000_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000_000.0, 2)}B"
+                absVal >= 1_000_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000_000.0, 2)}M"
+                absVal >= 10_000.0 -> "$sign$symbol${formatCompactTrimmed(absVal / 1_000.0, 1)}K"
+                else -> formatCompactSmallCurrency(amount, currencyCode, profile)
+            }
         }
+    }
+
+    private fun formatCompactSmallCurrency(
+        amount: Double,
+        currencyCode: String,
+        profile: CurrencyFormattingProfile
+    ): String {
+        val full = formatCurrency(amount, currencyCode)
+        return if (profile.fractionDigits > 0 && full.endsWith(".00")) {
+            full.removeSuffix(".00")
+        } else {
+            full
+        }
+    }
+
+    private fun formatCompactTrimmed(value: Double, maxDecimals: Int): String {
+        val raw = String.format(Locale.US, "%.${maxDecimals}f", value)
+        return if (raw.contains('.')) {
+            raw.trimEnd('0').trimEnd('.')
+        } else {
+            raw
+        }
+    }
+
+    private fun formatWesternGrouped(absAmount: Double, fractionDigits: Int): String {
+        val formatter = NumberFormat.getNumberInstance(Locale.US).apply {
+            minimumFractionDigits = fractionDigits
+            maximumFractionDigits = fractionDigits
+        }
+        return formatter.format(absAmount)
+    }
+
+    private fun formatIndianGrouped(absAmount: Double, fractionDigits: Int): String {
+        val fixed = String.format(Locale.US, "%.${fractionDigits}f", absAmount)
+        val dotIndex = fixed.indexOf('.')
+        val intPart = if (dotIndex >= 0) fixed.substring(0, dotIndex) else fixed
+        val fracPart = if (dotIndex >= 0) fixed.substring(dotIndex) else ""
+        val groupedInt = if (intPart.length <= 3) {
+            intPart
+        } else {
+            val lastThree = intPart.takeLast(3)
+            val leading = intPart.dropLast(3)
+            val groupedLeading = leading.reversed().chunked(2).joinToString(",").reversed()
+            "$groupedLeading,$lastThree"
+        }
+        return "$groupedInt$fracPart"
     }
 
     fun formatNumber(value: Double, decimals: Int = 2): String {

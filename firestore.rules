@@ -3,35 +3,58 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isAuthenticated() {
+    // Global safety net — deny everything not explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[A-Za-z0-9_\\-]+$');
     }
 
-    function hasAllowedUserFields(data) {
-      return data.keys().hasOnly([
-        'userId',
-        'fullName',
-        'email',
-        'countryIso',
-        'countryFlag',
-        'countryDialCode',
-        'phoneNumber',
-        'preferredCurrency',
-        'createdAt',
-        'updatedAt'
-      ]);
+    function incoming() {
+      return request.resource.data;
     }
 
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isNumber(v) {
+      return v is int || v is float;
+    }
+
+    function isNonNegNumber(v) {
+      return isNumber(v) && v >= 0;
+    }
+
+    // --- 1. User Profile ---
     function isValidUserProfile(data, userId) {
-      return hasAllowedUserFields(data)
+      return data.keys().hasOnly([
+          'userId',
+          'fullName',
+          'email',
+          'countryIso',
+          'countryFlag',
+          'countryDialCode',
+          'phoneNumber',
+          'preferredCurrency',
+          'preferredMeasurementUnit',
+          'createdAt',
+          'updatedAt'
+        ])
         && data.userId is string && data.userId == userId
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
@@ -40,22 +63,263 @@ service cloud.firestore {
         && data.countryDialCode is string && data.countryDialCode.size() >= 1 && data.countryDialCode.size() <= 8
         && data.phoneNumber is string && data.phoneNumber.size() <= 24
         && data.preferredCurrency is string && data.preferredCurrency.size() >= 2 && data.preferredCurrency.size() <= 8
-        && data.createdAt is timestamp && data.createdAt <= request.time
-        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+        && (!('preferredMeasurementUnit' in data) || (data.preferredMeasurementUnit is string && data.preferredMeasurementUnit.size() >= 2 && data.preferredMeasurementUnit.size() <= 24))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
     }
 
+    // --- 2. Projects ---
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'syncId', 'name', 'projectType', 'address', 'clientName', 'contactNumber',
+          'startDateMillis', 'expectedCompletionDateMillis', 'estimatedBudget',
+          'currencyCode', 'description', 'archived', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'syncId', 'name', 'projectType', 'address', 'clientName', 'contactNumber',
+          'startDateMillis', 'expectedCompletionDateMillis', 'estimatedBudget',
+          'currencyCode', 'description', 'archived', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.syncId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.projectType is string && data.projectType.size() <= 80
+        && data.address is string && data.address.size() <= 300
+        && data.clientName is string && data.clientName.size() <= 120
+        && data.contactNumber is string && data.contactNumber.size() <= 40
+        && data.startDateMillis is int
+        && data.expectedCompletionDateMillis is int
+        && isNonNegNumber(data.estimatedBudget)
+        && data.currencyCode is string && data.currencyCode.size() >= 2 && data.currencyCode.size() <= 8
+        && data.description is string && data.description.size() <= 2000
+        && data.archived is bool
+        && data.clientCreatedAt is int
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 3. Expenses ---
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'syncId', 'projectSyncId', 'categoryName', 'supplierName', 'supplierContact',
+          'referenceNumber', 'expenseDateMillis', 'title', 'description',
+          'subtotal', 'discount', 'taxPercentage', 'taxAmount', 'transportationCharges',
+          'totalAmount', 'paidAmount', 'paymentMethod', 'paymentStatus', 'notes', 'items',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'syncId', 'projectSyncId', 'categoryName', 'supplierName', 'supplierContact',
+          'referenceNumber', 'expenseDateMillis', 'title', 'description',
+          'subtotal', 'discount', 'taxPercentage', 'taxAmount', 'transportationCharges',
+          'totalAmount', 'paidAmount', 'paymentMethod', 'paymentStatus', 'notes', 'items',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.syncId)
+        && isValidId(data.projectSyncId)
+        && data.categoryName is string && data.categoryName.size() <= 80
+        && data.supplierName is string && data.supplierName.size() <= 120
+        && data.supplierContact is string && data.supplierContact.size() <= 40
+        && data.referenceNumber is string && data.referenceNumber.size() <= 80
+        && data.expenseDateMillis is int
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 1000
+        && isNonNegNumber(data.subtotal)
+        && isNonNegNumber(data.discount)
+        && isNonNegNumber(data.taxPercentage)
+        && isNonNegNumber(data.taxAmount)
+        && isNonNegNumber(data.transportationCharges)
+        && isNonNegNumber(data.totalAmount)
+        && isNonNegNumber(data.paidAmount)
+        && data.paymentMethod is string && data.paymentMethod.size() <= 50
+        && data.paymentStatus in ['PAID', 'PARTIALLY_PAID', 'UNPAID']
+        && data.notes is string && data.notes.size() <= 1500
+        && data.items is list && data.items.size() <= 50 && (data.items.size() == 0 || data.items[0] is map)
+        && data.clientCreatedAt is int
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 4. Site Materials ---
+    function isValidMaterial(data) {
+      return data.keys().hasAll([
+          'docId', 'projectSyncId', 'name', 'unit', 'iconKey', 'lowStockThreshold',
+          'defaultSupplier', 'lastUnitPrice', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'projectSyncId', 'name', 'unit', 'iconKey', 'lowStockThreshold',
+          'defaultSupplier', 'lastUnitPrice', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.docId)
+        && isValidId(data.projectSyncId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40
+        && data.iconKey is string && data.iconKey.size() <= 40
+        && isNonNegNumber(data.lowStockThreshold)
+        && data.defaultSupplier is string && data.defaultSupplier.size() <= 120
+        && isNonNegNumber(data.lastUnitPrice)
+        && data.clientCreatedAt is int
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 5. Material Transactions ---
+    function isValidMaterialTransaction(data) {
+      return data.keys().hasAll([
+          'docId', 'projectSyncId', 'materialDocId', 'type', 'quantity', 'unitPrice',
+          'totalCost', 'supplierName', 'transactionDateMillis', 'notes', 'clientCreatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'projectSyncId', 'materialDocId', 'type', 'quantity', 'unitPrice',
+          'totalCost', 'supplierName', 'transactionDateMillis', 'notes', 'clientCreatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.docId)
+        && isValidId(data.projectSyncId)
+        && isValidId(data.materialDocId)
+        && data.type in ['PURCHASE', 'CONSUME']
+        && isNonNegNumber(data.quantity)
+        && isNonNegNumber(data.unitPrice)
+        && isNonNegNumber(data.totalCost)
+        && data.supplierName is string && data.supplierName.size() <= 120
+        && data.transactionDateMillis is int
+        && data.notes is string && data.notes.size() <= 500
+        && data.clientCreatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 6. Workers & Contractors ---
+    function isValidWorker(data) {
+      return data.keys().hasAll([
+          'docId', 'projectSyncId', 'name', 'phone', 'trade', 'roleType', 'payType',
+          'rate', 'active', 'notes', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'projectSyncId', 'name', 'phone', 'trade', 'roleType', 'payType',
+          'rate', 'active', 'notes', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.docId)
+        && isValidId(data.projectSyncId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 40
+        && data.trade is string && data.trade.size() <= 80
+        && data.roleType in ['WORKER', 'CONTRACTOR']
+        && data.payType in ['DAILY_WAGE', 'CONTRACT_RATE']
+        && isNonNegNumber(data.rate)
+        && data.active is bool
+        && data.notes is string && data.notes.size() <= 500
+        && data.clientCreatedAt is int
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 7. Worker Attendance ---
+    function isValidWorkerAttendance(data) {
+      return data.keys().hasAll([
+          'docId', 'projectSyncId', 'workerDocId', 'dateKey', 'dateMillis', 'status',
+          'dayWeight', 'overtimeBonus', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'projectSyncId', 'workerDocId', 'dateKey', 'dateMillis', 'status',
+          'dayWeight', 'overtimeBonus', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.docId)
+        && isValidId(data.projectSyncId)
+        && isValidId(data.workerDocId)
+        && data.dateKey is string && data.dateKey.size() >= 6 && data.dateKey.size() <= 16
+        && data.dateMillis is int
+        && data.status in ['PRESENT', 'HALF_DAY', 'ABSENT']
+        && isNonNegNumber(data.dayWeight) && data.dayWeight <= 2
+        && isNonNegNumber(data.overtimeBonus)
+        && data.notes is string && data.notes.size() <= 500
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 8. Worker Payments ---
+    function isValidWorkerPayment(data) {
+      return data.keys().hasAll([
+          'docId', 'projectSyncId', 'workerDocId', 'paymentType', 'amount',
+          'paymentDateMillis', 'paymentMethod', 'notes', 'clientCreatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'projectSyncId', 'workerDocId', 'paymentType', 'amount',
+          'paymentDateMillis', 'paymentMethod', 'notes', 'clientCreatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.docId)
+        && isValidId(data.projectSyncId)
+        && isValidId(data.workerDocId)
+        && data.paymentType in ['ADVANCE', 'WAGE_PAYMENT']
+        && isNonNegNumber(data.amount)
+        && data.paymentDateMillis is int
+        && data.paymentMethod is string && data.paymentMethod.size() <= 50
+        && data.notes is string && data.notes.size() <= 500
+        && data.clientCreatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 9. Custom Categories ---
+    function isValidCustomCategory(data) {
+      return data.keys().hasAll([
+          'syncId', 'name', 'iconKey', 'colorHex', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'syncId', 'name', 'iconKey', 'colorHex', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.syncId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.iconKey is string && data.iconKey.size() <= 40
+        && data.colorHex is int
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 10. Custom Currencies ---
+    function isValidCustomCurrency(data) {
+      return data.keys().hasAll([
+          'code', 'symbol', 'name', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'symbol', 'name', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 6
+        && data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 10
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.clientCreatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // =========================================================================
+    // User-scoped document and subcollections (strictly isolated to isOwner)
+    // =========================================================================
     match /users/{userId} {
-      allow get: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
       allow create: if isOwner(userId)
         && isValidId(userId)
-        && isValidUserProfile(request.resource.data, userId);
+        && isValidUserProfile(incoming(), userId);
       allow update: if isOwner(userId)
         && isValidId(userId)
-        && isValidUserProfile(request.resource.data, userId)
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
           'fullName',
           'email',
           'countryIso',
@@ -63,13 +327,188 @@ service cloud.firestore {
           'countryDialCode',
           'phoneNumber',
           'preferredCurrency',
+          'preferredMeasurementUnit',
           'updatedAt'
         ]);
-      allow delete: if isOwner(userId);
-    }
+      allow delete: if isOwner(userId) && isValidId(userId);
 
-    match /{document=**} {
-      allow read, write: if false;
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(projectId)
+          && incoming().syncId == projectId
+          && isValidProject(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(projectId)
+          && isValidProject(incoming())
+          && incoming().syncId == existing().syncId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'projectType', 'address', 'clientName', 'contactNumber',
+            'startDateMillis', 'expectedCompletionDateMillis', 'estimatedBudget',
+            'currencyCode', 'description', 'archived', 'clientCreatedAt',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(expenseId)
+          && incoming().syncId == expenseId
+          && isValidExpense(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(expenseId)
+          && isValidExpense(incoming())
+          && incoming().syncId == existing().syncId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectSyncId', 'categoryName', 'supplierName', 'supplierContact',
+            'referenceNumber', 'expenseDateMillis', 'title', 'description',
+            'subtotal', 'discount', 'taxPercentage', 'taxAmount', 'transportationCharges',
+            'totalAmount', 'paidAmount', 'paymentMethod', 'paymentStatus', 'notes', 'items',
+            'clientCreatedAt', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /materials/{materialId} {
+        allow get: if isOwner(userId) && isValidId(materialId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(materialId)
+          && incoming().docId == materialId
+          && isValidMaterial(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(materialId)
+          && isValidMaterial(incoming())
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectSyncId', 'name', 'unit', 'iconKey', 'lowStockThreshold',
+            'defaultSupplier', 'lastUnitPrice', 'clientCreatedAt', 'clientUpdatedAt',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(materialId);
+      }
+
+      match /material_transactions/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(txId)
+          && incoming().docId == txId
+          && isValidMaterialTransaction(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(txId)
+          && isValidMaterialTransaction(incoming())
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectSyncId', 'materialDocId', 'type', 'quantity', 'unitPrice',
+            'totalCost', 'supplierName', 'transactionDateMillis', 'notes',
+            'clientCreatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(txId);
+      }
+
+      match /workers/{workerId} {
+        allow get: if isOwner(userId) && isValidId(workerId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(workerId)
+          && incoming().docId == workerId
+          && isValidWorker(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(workerId)
+          && isValidWorker(incoming())
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectSyncId', 'name', 'phone', 'trade', 'roleType', 'payType',
+            'rate', 'active', 'notes', 'clientCreatedAt', 'clientUpdatedAt',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(workerId);
+      }
+
+      match /worker_attendance/{attendanceId} {
+        allow get: if isOwner(userId) && isValidId(attendanceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(attendanceId)
+          && incoming().docId == attendanceId
+          && isValidWorkerAttendance(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(attendanceId)
+          && isValidWorkerAttendance(incoming())
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectSyncId', 'workerDocId', 'dateKey', 'dateMillis', 'status',
+            'dayWeight', 'overtimeBonus', 'notes', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(attendanceId);
+      }
+
+      match /worker_payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(paymentId)
+          && incoming().docId == paymentId
+          && isValidWorkerPayment(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(paymentId)
+          && isValidWorkerPayment(incoming())
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectSyncId', 'workerDocId', 'paymentType', 'amount',
+            'paymentDateMillis', 'paymentMethod', 'notes', 'clientCreatedAt',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+
+      match /custom_categories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(categoryId)
+          && incoming().syncId == categoryId
+          && isValidCustomCategory(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(categoryId)
+          && isValidCustomCategory(incoming())
+          && incoming().syncId == existing().syncId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'iconKey', 'colorHex', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+
+      match /custom_currencies/{currencyCode} {
+        allow get: if isOwner(userId) && isValidId(currencyCode);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(currencyCode)
+          && incoming().code == currencyCode
+          && isValidCustomCurrency(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(currencyCode)
+          && isValidCustomCurrency(incoming())
+          && incoming().code == existing().code
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'symbol', 'name', 'clientCreatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(currencyCode);
+      }
     }
   }
 }

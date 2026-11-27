@@ -233,5 +233,42 @@ class ConstructionCalculationsTest {
         assertEquals(10900.0, overview.totalPendingWagesAllTime, 0.01)
         assertEquals(1, overview.presentCountOnSelectedDate)
     }
+
+    @Test
+    fun formatters_countryWiseCurrencyAndCompactNotation() {
+        // India (INR) - Indian 3-2-2 grouping + K / L / Cr (no Millions 'M')
+        assertEquals("₹1,50,000.00", com.example.domain.util.Formatters.formatCurrency(150_000.0, "INR"))
+        assertEquals("₹1,25,00,000.00", com.example.domain.util.Formatters.formatCurrency(12_500_000.0, "INR"))
+        assertEquals("₹45K", com.example.domain.util.Formatters.formatCompactCurrency(45_000.0, "INR"))
+        assertEquals("₹1.5L", com.example.domain.util.Formatters.formatCompactCurrency(150_000.0, "INR"))
+        assertEquals("₹12.5L", com.example.domain.util.Formatters.formatCompactCurrency(1_250_000.0, "INR"))
+        assertEquals("₹1.25Cr", com.example.domain.util.Formatters.formatCompactCurrency(12_500_000.0, "INR"))
+        assertEquals("-₹2L", com.example.domain.util.Formatters.formatCompactCurrency(-200_000.0, "INR"))
+
+        // Pakistan (PKR) & Bangladesh (BDT) - South Asian L / Cr
+        assertEquals("Rs 1.5L", com.example.domain.util.Formatters.formatCompactCurrency(150_000.0, "PKR"))
+        assertEquals("৳2.5Cr", com.example.domain.util.Formatters.formatCompactCurrency(25_000_000.0, "BDT"))
+
+        // US (USD) & Western - K / M / B
+        assertEquals("$1,250,000.00", com.example.domain.util.Formatters.formatCurrency(1_250_000.0, "USD"))
+        assertEquals("$1.25M", com.example.domain.util.Formatters.formatCompactCurrency(1_250_000.0, "USD"))
+        assertEquals("$2.5B", com.example.domain.util.Formatters.formatCompactCurrency(2_500_000_000.0, "USD"))
+        assertEquals("£750K", com.example.domain.util.Formatters.formatCompactCurrency(750_000.0, "GBP"))
+
+        // Japan (JPY) - zero decimals + 万 / 億
+        assertEquals("¥150,000", com.example.domain.util.Formatters.formatCurrency(150_000.0, "JPY"))
+        assertEquals("¥15万", com.example.domain.util.Formatters.formatCompactCurrency(150_000.0, "JPY"))
+        assertEquals("¥1.5億", com.example.domain.util.Formatters.formatCompactCurrency(150_000_000.0, "JPY"))
+
+        // China (CNY) - 万 / 亿
+        assertEquals("¥15万", com.example.domain.util.Formatters.formatCompactCurrency(150_000.0, "CNY"))
+        assertEquals("¥1.5亿", com.example.domain.util.Formatters.formatCompactCurrency(150_000_000.0, "CNY"))
+
+        // Indonesia (IDR) - zero decimals + rb / jt / M
+        assertEquals("Rp 1,500,000", com.example.domain.util.Formatters.formatCurrency(1_500_000.0, "IDR"))
+        assertEquals("Rp 500rb", com.example.domain.util.Formatters.formatCompactCurrency(500_000.0, "IDR"))
+        assertEquals("Rp 1.5jt", com.example.domain.util.Formatters.formatCompactCurrency(1_500_000.0, "IDR"))
+        assertEquals("Rp 2.5M", com.example.domain.util.Formatters.formatCompactCurrency(2_500_000_000.0, "IDR"))
+    }
 }
 

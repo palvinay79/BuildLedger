@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated BuildLedger user profile, phone contact with country flag/code, and preferred display currency.",
+      "description": "Authenticated BuildLedger user profile, phone contact with country flag/code, preferred display currency, and default measurement unit.",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -13,8 +13,9 @@
         "countryDialCode": { "type": "string" },
         "phoneNumber": { "type": "string" },
         "preferredCurrency": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "preferredMeasurementUnit": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
       },
       "required": [
         "userId",
@@ -28,12 +29,359 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ProjectRecord": {
+      "title": "ProjectRecord",
+      "description": "Construction project record owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "name": { "type": "string" },
+        "projectType": { "type": "string" },
+        "address": { "type": "string" },
+        "clientName": { "type": "string" },
+        "contactNumber": { "type": "string" },
+        "startDateMillis": { "type": "integer" },
+        "expectedCompletionDateMillis": { "type": "integer" },
+        "estimatedBudget": { "type": "number" },
+        "currencyCode": { "type": "string" },
+        "description": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "syncId",
+        "name",
+        "projectType",
+        "address",
+        "clientName",
+        "contactNumber",
+        "startDateMillis",
+        "expectedCompletionDateMillis",
+        "estimatedBudget",
+        "currencyCode",
+        "description",
+        "archived",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Construction expense bill with bounded line items owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "supplierName": { "type": "string" },
+        "supplierContact": { "type": "string" },
+        "referenceNumber": { "type": "string" },
+        "expenseDateMillis": { "type": "integer" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "taxPercentage": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "transportationCharges": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PARTIALLY_PAID", "UNPAID"] },
+        "notes": { "type": "string" },
+        "items": { "type": "array" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "syncId",
+        "projectSyncId",
+        "categoryName",
+        "supplierName",
+        "supplierContact",
+        "referenceNumber",
+        "expenseDateMillis",
+        "title",
+        "description",
+        "subtotal",
+        "discount",
+        "taxPercentage",
+        "taxAmount",
+        "transportationCharges",
+        "totalAmount",
+        "paidAmount",
+        "paymentMethod",
+        "paymentStatus",
+        "notes",
+        "items",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaterialRecord": {
+      "title": "MaterialRecord",
+      "description": "Site material inventory definition per project.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "name": { "type": "string" },
+        "unit": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "lowStockThreshold": { "type": "number" },
+        "defaultSupplier": { "type": "string" },
+        "lastUnitPrice": { "type": "number" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docId",
+        "projectSyncId",
+        "name",
+        "unit",
+        "iconKey",
+        "lowStockThreshold",
+        "defaultSupplier",
+        "lastUnitPrice",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaterialTransactionRecord": {
+      "title": "MaterialTransactionRecord",
+      "description": "Stock purchase or consumption entry for a site material.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "materialDocId": { "type": "string" },
+        "type": { "type": "string", "enum": ["PURCHASE", "CONSUME"] },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "supplierName": { "type": "string" },
+        "transactionDateMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docId",
+        "projectSyncId",
+        "materialDocId",
+        "type",
+        "quantity",
+        "unitPrice",
+        "totalCost",
+        "supplierName",
+        "transactionDateMillis",
+        "notes",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkerRecord": {
+      "title": "WorkerRecord",
+      "description": "Construction worker or contractor profile scoped to a project.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "trade": { "type": "string" },
+        "roleType": { "type": "string", "enum": ["WORKER", "CONTRACTOR"] },
+        "payType": { "type": "string", "enum": ["DAILY_WAGE", "CONTRACT_RATE"] },
+        "rate": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docId",
+        "projectSyncId",
+        "name",
+        "phone",
+        "trade",
+        "roleType",
+        "payType",
+        "rate",
+        "active",
+        "notes",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkerAttendanceRecord": {
+      "title": "WorkerAttendanceRecord",
+      "description": "Daily attendance and overtime record for a worker.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "workerDocId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "dateMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PRESENT", "HALF_DAY", "ABSENT"] },
+        "dayWeight": { "type": "number" },
+        "overtimeBonus": { "type": "number" },
+        "notes": { "type": "string" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docId",
+        "projectSyncId",
+        "workerDocId",
+        "dateKey",
+        "dateMillis",
+        "status",
+        "dayWeight",
+        "overtimeBonus",
+        "notes",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkerPaymentRecord": {
+      "title": "WorkerPaymentRecord",
+      "description": "Advance or wage payment disbursed to a worker or contractor.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "workerDocId": { "type": "string" },
+        "paymentType": { "type": "string", "enum": ["ADVANCE", "WAGE_PAYMENT"] },
+        "amount": { "type": "number" },
+        "paymentDateMillis": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "notes": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "docId",
+        "projectSyncId",
+        "workerDocId",
+        "paymentType",
+        "amount",
+        "paymentDateMillis",
+        "paymentMethod",
+        "notes",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomCategoryRecord": {
+      "title": "CustomCategoryRecord",
+      "description": "User-defined custom expense category.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "name": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "colorHex": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "syncId",
+        "name",
+        "iconKey",
+        "colorHex",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomCurrencyRecord": {
+      "title": "CustomCurrencyRecord",
+      "description": "User-defined custom currency option.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "symbol": { "type": "string" },
+        "name": { "type": "string" },
+        "clientCreatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "symbol",
+        "name",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
       "description": "Private per-user profile document restricted strictly to the owning authenticated Firebase user."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": "ProjectRecord",
+      "description": "User-scoped construction projects."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": "ExpenseRecord",
+      "description": "User-scoped construction expenses and bounded line items."
+    },
+    "/users/{userId}/materials/{materialId}": {
+      "schema": "MaterialRecord",
+      "description": "User-scoped site material definitions."
+    },
+    "/users/{userId}/material_transactions/{txId}": {
+      "schema": "MaterialTransactionRecord",
+      "description": "User-scoped material purchase and consumption ledger entries."
+    },
+    "/users/{userId}/workers/{workerId}": {
+      "schema": "WorkerRecord",
+      "description": "User-scoped construction workers and contractors."
+    },
+    "/users/{userId}/worker_attendance/{attendanceId}": {
+      "schema": "WorkerAttendanceRecord",
+      "description": "User-scoped daily worker attendance logs."
+    },
+    "/users/{userId}/worker_payments/{paymentId}": {
+      "schema": "WorkerPaymentRecord",
+      "description": "User-scoped worker advance and wage payment entries."
+    },
+    "/users/{userId}/custom_categories/{categoryId}": {
+      "schema": "CustomCategoryRecord",
+      "description": "User-scoped custom expense categories."
+    },
+    "/users/{userId}/custom_currencies/{currencyCode}": {
+      "schema": "CustomCurrencyRecord",
+      "description": "User-scoped custom currency options."
     }
   }
 }

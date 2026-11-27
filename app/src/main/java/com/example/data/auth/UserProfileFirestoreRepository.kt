@@ -25,6 +25,7 @@ data class UserProfileDocument(
     val countryDialCode: String = "+91",
     val phoneNumber: String = "",
     val preferredCurrency: String = "USD",
+    val preferredMeasurementUnit: String = "FEET",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 )
@@ -61,7 +62,12 @@ class UserProfileFirestoreRepository(context: Context) {
         return try {
             val snapshot = db.collection("users").document(uid).get().await()
             if (snapshot.exists()) {
-                snapshot.toObject(UserProfileDocument::class.java)
+                val createdAt = snapshot.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                val updatedAt = snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                snapshot.toObject(UserProfileDocument::class.java)?.copy(
+                    createdAt = createdAt,
+                    updatedAt = updatedAt
+                )
             } else {
                 null
             }
@@ -77,12 +83,14 @@ class UserProfileFirestoreRepository(context: Context) {
         uid: String,
         fullName: String,
         email: String,
-        preferredCurrency: String
+        preferredCurrency: String,
+        preferredMeasurementUnit: String = "FEET"
     ): Result<UserProfileDocument> {
         val docRef = db.collection("users").document(uid)
         val safeName = fullName.trim().ifBlank { "Builder" }.take(100)
         val safeEmail = email.trim().ifBlank { "$uid@users.buildledger" }.take(254)
         val safeCurrency = preferredCurrency.trim().uppercase().take(8).ifBlank { "USD" }
+        val safeUnit = preferredMeasurementUnit.trim().uppercase().take(24).ifBlank { "FEET" }
         val defaultCountry = CountryCodeCatalog.defaultCountry
 
         return try {
@@ -95,7 +103,8 @@ class UserProfileFirestoreRepository(context: Context) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.update(updates).await()
-                val refreshed = docRef.get().await().toObject(UserProfileDocument::class.java)
+                val refreshedSnap = docRef.get().await()
+                val refreshed = refreshedSnap.toObject(UserProfileDocument::class.java)
                     ?: UserProfileDocument(
                         userId = uid,
                         fullName = safeName,
@@ -104,7 +113,8 @@ class UserProfileFirestoreRepository(context: Context) {
                         countryFlag = defaultCountry.flag,
                         countryDialCode = defaultCountry.dialCode,
                         phoneNumber = "",
-                        preferredCurrency = safeCurrency
+                        preferredCurrency = safeCurrency,
+                        preferredMeasurementUnit = safeUnit
                     )
                 Result.success(refreshed)
             } else {
@@ -117,6 +127,7 @@ class UserProfileFirestoreRepository(context: Context) {
                     "countryDialCode" to defaultCountry.dialCode,
                     "phoneNumber" to "",
                     "preferredCurrency" to safeCurrency,
+                    "preferredMeasurementUnit" to safeUnit,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -130,7 +141,8 @@ class UserProfileFirestoreRepository(context: Context) {
                         countryFlag = defaultCountry.flag,
                         countryDialCode = defaultCountry.dialCode,
                         phoneNumber = "",
-                        preferredCurrency = safeCurrency
+                        preferredCurrency = safeCurrency,
+                        preferredMeasurementUnit = safeUnit
                     )
                 )
             }
@@ -177,6 +189,25 @@ class UserProfileFirestoreRepository(context: Context) {
             docRef.update(
                 mapOf(
                     "preferredCurrency" to clean,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updatePreferredMeasurementUnit(uid: String, unitName: String): Result<Unit> {
+        val docRef = db.collection("users").document(uid)
+        val clean = unitName.trim().uppercase().take(24).ifBlank { "FEET" }
+        return try {
+            docRef.update(
+                mapOf(
+                    "preferredMeasurementUnit" to clean,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

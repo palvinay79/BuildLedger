@@ -15,6 +15,18 @@ interface MaterialInventoryDao {
     @Query("SELECT * FROM material_transactions WHERE projectId = :projectId ORDER BY transactionDateMillis DESC, id DESC")
     fun observeTransactionsForProject(projectId: Long): Flow<List<MaterialTransactionEntity>>
 
+    @Query("SELECT * FROM material_items ORDER BY createdAt ASC, id ASC")
+    suspend fun getAllMaterialsOnce(): List<MaterialItemEntity>
+
+    @Query("SELECT * FROM material_items WHERE projectId = :projectId ORDER BY createdAt ASC, id ASC")
+    suspend fun getMaterialsForProjectOnce(projectId: Long): List<MaterialItemEntity>
+
+    @Query("SELECT * FROM material_transactions ORDER BY transactionDateMillis DESC, id DESC")
+    suspend fun getAllTransactionsOnce(): List<MaterialTransactionEntity>
+
+    @Query("SELECT * FROM material_transactions WHERE id = :id LIMIT 1")
+    suspend fun getTransactionById(id: Long): MaterialTransactionEntity?
+
     @Query("SELECT COUNT(*) FROM material_items WHERE projectId = :projectId")
     suspend fun getMaterialCountForProject(projectId: Long): Int
 
@@ -50,6 +62,24 @@ interface LabourDao {
 
     @Query("SELECT * FROM worker_payments WHERE projectId = :projectId ORDER BY paymentDateMillis DESC, id DESC")
     fun observePaymentsForProject(projectId: Long): Flow<List<WorkerPaymentEntity>>
+
+    @Query("SELECT * FROM workers ORDER BY createdAt ASC, id ASC")
+    suspend fun getAllWorkersOnce(): List<WorkerEntity>
+
+    @Query("SELECT * FROM workers WHERE id = :id LIMIT 1")
+    suspend fun getWorkerById(id: Long): WorkerEntity?
+
+    @Query("SELECT * FROM worker_attendance ORDER BY dateMillis DESC, id DESC")
+    suspend fun getAllAttendanceOnce(): List<WorkerAttendanceEntity>
+
+    @Query("SELECT * FROM worker_attendance WHERE id = :id LIMIT 1")
+    suspend fun getAttendanceById(id: Long): WorkerAttendanceEntity?
+
+    @Query("SELECT * FROM worker_payments ORDER BY paymentDateMillis DESC, id DESC")
+    suspend fun getAllPaymentsOnce(): List<WorkerPaymentEntity>
+
+    @Query("SELECT * FROM worker_payments WHERE id = :id LIMIT 1")
+    suspend fun getPaymentById(id: Long): WorkerPaymentEntity?
 
     @Query("SELECT * FROM worker_attendance WHERE workerId = :workerId AND dateKey = :dateKey LIMIT 1")
     suspend fun getAttendanceByWorkerAndDate(workerId: Long, dateKey: String): WorkerAttendanceEntity?

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AttendanceStatus
 import com.example.data.local.PayType
@@ -258,13 +260,24 @@ fun AddOrEditWorkerDialog(
                     )
                     onSave(entity)
                 },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.testTag("save_worker_button")
             ) {
-                Text(if (editing == null) "Add" else "Save")
+                Text(
+                    text = if (editing == null) "Add" else "Save",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("Cancel", maxLines = 1, softWrap = false)
+            }
         }
     )
 }
@@ -320,19 +333,24 @@ fun RecordWorkerPaymentDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = if (summary.overallPendingBalance >= 0.0) "Pending Balance" else "Advance Credit",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = Formatters.formatCurrency(kotlin.math.abs(summary.overallPendingBalance), currencyCode),
                             style = NumericMediumStyle,
                             fontWeight = FontWeight.Bold,
-                            color = if (summary.overallPendingBalance > 0.0) semantic.unpaid else semantic.paid
+                            color = if (summary.overallPendingBalance > 0.0) semantic.unpaid else semantic.paid,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -417,13 +435,24 @@ fun RecordWorkerPaymentDialog(
                     }
                     onSubmit(paymentType, amount, dateMillis, paymentMethod, notes.trim())
                 },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier.testTag("worker_payment_submit_button")
             ) {
-                Text(if (paymentType == WorkerPaymentType.ADVANCE) "Save Advance" else "Record Payment")
+                Text(
+                    text = if (paymentType == WorkerPaymentType.ADVANCE) "Save Advance" else "Record Payment",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("Cancel", maxLines = 1, softWrap = false)
+            }
         }
     )
 }
@@ -488,20 +517,26 @@ fun OvertimeBonusDialog(
             Button(
                 onClick = {
                     onSave(overtimeText.toDoubleOrNull() ?: 0.0, notes.trim())
-                }
+                },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Text("Save")
+                Text("Save", maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("Cancel", maxLines = 1, softWrap = false)
+            }
         }
     )
 }
 
 private enum class WorkerLedgerTab(val label: String) {
-    PAYMENTS("Payments & Advances"),
-    ATTENDANCE("Attendance Log")
+    PAYMENTS("Payments"),
+    ATTENDANCE("Attendance")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -767,13 +802,17 @@ private fun LedgerMiniTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = value,
                 style = NumericSmallStyle,
                 fontWeight = FontWeight.Bold,
-                color = color
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

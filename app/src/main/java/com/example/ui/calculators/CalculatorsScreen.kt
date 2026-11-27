@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.calculator.CalculatorType
@@ -166,7 +168,7 @@ fun CalculatorsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -174,12 +176,16 @@ fun CalculatorsScreen(
                     text = "Calculators",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Quick material & cost estimator",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -213,7 +219,9 @@ fun CalculatorsScreen(
                                 text = state.unit.displayName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Icon(
                                 imageVector = Icons.Filled.KeyboardArrowDown,
@@ -331,7 +339,9 @@ fun CalculatorsScreen(
                             text = type.shortLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -372,14 +382,18 @@ fun CalculatorsScreen(
                         )
                     ) {
                         Box(
-                            modifier = Modifier.padding(vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 34.dp)
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = u.shortLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -506,7 +520,7 @@ private fun CementCalculatorView(
         ModernSegmentedControl(
             items = listOf(true, false),
             selectedItem = state.cementUseDimensions,
-            itemLabel = { if (it) "By Size (L × W × Depth)" else "Direct Volume" },
+            itemLabel = { if (it) "By Size (L×W×D)" else "Direct Volume" },
             onItemSelected = { dim -> onUpdate { it.copy(cementUseDimensions = dim) } }
         )
 
@@ -697,7 +711,7 @@ private fun SandCalculatorView(
         ModernSegmentedControl(
             items = listOf(true, false),
             selectedItem = state.sandUseDimensions,
-            itemLabel = { if (it) "By Size (L × W × Depth)" else "Direct Volume" },
+            itemLabel = { if (it) "By Size (L×W×D)" else "Direct Volume" },
             onItemSelected = { dim -> onUpdate { it.copy(sandUseDimensions = dim) } }
         )
 
@@ -1033,10 +1047,14 @@ private fun PaintCalculatorView(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Include 1 Coat of Wall Primer", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = "Include 1 Coat of Wall Primer",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
             Switch(
                 checked = state.includePrimer,
                 onCheckedChange = { checked -> onUpdate { it.copy(includePrimer = checked) } }

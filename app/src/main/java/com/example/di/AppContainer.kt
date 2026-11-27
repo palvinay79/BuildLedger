@@ -9,6 +9,8 @@ import com.example.data.repository.CurrencyRepository
 import com.example.data.repository.OfflineFirstConstructionRepository
 import com.example.data.repository.SiteManagementRepository
 import com.example.data.repository.ThemePreferencesRepository
+import com.example.data.sync.CloudSyncEngine
+import com.example.data.sync.FirestoreCloudSyncEngine
 import com.example.domain.pdf.ConstructionPdfGenerator
 
 class AppContainer(context: Context) {
@@ -18,12 +20,16 @@ class AppContainer(context: Context) {
         BuildLedgerDatabase.getInstance(appContext)
     }
 
+    val cloudSyncEngine: CloudSyncEngine by lazy {
+        FirestoreCloudSyncEngine(appContext, database)
+    }
+
     val repository: ConstructionRepository by lazy {
-        OfflineFirstConstructionRepository(database)
+        OfflineFirstConstructionRepository(database, cloudSyncEngine)
     }
 
     val siteManagementRepository: SiteManagementRepository by lazy {
-        SiteManagementRepository(database, repository)
+        SiteManagementRepository(database, repository, cloudSyncEngine)
     }
 
     val themePreferences: ThemePreferencesRepository by lazy {
@@ -33,7 +39,8 @@ class AppContainer(context: Context) {
     val currencyRepository: CurrencyRepository by lazy {
         CurrencyRepository(
             customCurrencyDao = database.customCurrencyDao(),
-            preferences = themePreferences
+            preferences = themePreferences,
+            syncEngine = cloudSyncEngine
         )
     }
 

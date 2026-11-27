@@ -1,6 +1,8 @@
 package com.example.data.auth
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -8,15 +10,18 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.data.local.LocalUserDao
 import com.example.data.local.LocalUserEntity
 import com.example.data.repository.ThemePreferencesRepository
+import com.example.domain.calculator.MeasurementUnit
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -24,6 +29,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
@@ -76,6 +82,12 @@ class AuthRepository(
                 if (remoteProfile != null && remoteProfile.preferredCurrency.isNotBlank()) {
                     preferences.setPreferredCurrency(remoteProfile.preferredCurrency)
                 }
+                if (remoteProfile != null && remoteProfile.preferredMeasurementUnit.isNotBlank()) {
+                    val unit = MeasurementUnit.entries.firstOrNull {
+                        it.name.equals(remoteProfile.preferredMeasurementUnit, ignoreCase = true)
+                    } ?: MeasurementUnit.FEET
+                    preferences.setPreferredMeasurementUnit(unit)
+                }
                 _session.value = AuthSession(
                     uid = firebaseUser.uid,
                     fullName = remoteProfile?.fullName?.ifBlank { firebaseUser.displayName ?: "Builder" }
@@ -112,11 +124,12 @@ class AuthRepository(
         }
     }
 
-    suspend fun attemptSilentGoogleSignIn(activityContext: Context) {
+    suspend fun attemptSilentGoogleSignIn(context: Context) {
         if (_session.value != null) return
+        val activity = context.findActivity() ?: return
         val webClientId = resolveWebClientId() ?: return
         try {
-            val credentialManager = CredentialManager.create(activityContext)
+            val credentialManager = CredentialManager.create(activity)
             val option = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
                 .setServerClientId(webClientId)
@@ -125,7 +138,7 @@ class AuthRepository(
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(option)
                 .build()
-            val result = credentialManager.getCredential(activityContext, request)
+            val result = credentialManager.getCredential(activity, request)
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -144,16 +157,18 @@ class AuthRepository(
         }
     }
 
-    suspend fun signInWithGoogle(activityContext: Context): AuthResult {
+    suspend fun signInWithGoogle(context: Context): AuthResult {
+        val activity = context.findActivity()
+            ?: return AuthResult.Error("Unable to open Google Sign-In from this screen. Please try again.")
         val webClientId = resolveWebClientId()
-            ?: return AuthResult.Error("Google Sign-In configuration is unavailable on this build.")
+            ?: return AuthResult.Error("Google Sign-In web client ID is missing in this build.")
         return try {
-            val credentialManager = CredentialManager.create(activityContext)
+            val credentialManager = CredentialManager.create(activity)
             val googleOption = GetSignInWithGoogleOption.Builder(webClientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(googleOption)
                 .build()
-            val result = credentialManager.getCredential(activityContext, request)
+            val result = credentialManager.getCredential(activity, request)
             val credential = result.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -165,14 +180,20 @@ class AuthRepository(
                 AuthResult.Error("Unsupported credential returned by Google Sign-In.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In cancelled by user", e)
+            Log.w("Auth", "Google Sign-In cancelled (credential flow cancelled or dismissed)", e)
             AuthResult.Cancelled
         } catch (e: NoCredentialException) {
             Log.w("Auth", "No Google account available on device", e)
-            AuthResult.Error("No Google account found on this device. Add a Google account or register with email below.")
+            AuthResult.Error("No Google account found on this device. Add a Google account in device Settings or register with email below.")
+        } catch (e: GetCredentialProviderConfigurationException) {
+            Log.w("Auth", "Google Play Services credential provider unavailable", e)
+            AuthResult.Error("Google Play Services is required for Google Sign-In on this device. You can also register with email below.")
         } catch (e: GetCredentialException) {
-            Log.w("Auth", "Credential Manager error", e)
-            AuthResult.Error(e.errorMessage?.toString() ?: "Google Sign-In failed. Please try again.")
+            Log.w("Auth", "Credential Manager error: ${e.type} / ${e.errorMessage}", e)
+            AuthResult.Error(e.errorMessage?.toString() ?: "Google Sign-In failed (${e.type}). Please try again.")
+        } catch (e: FirebaseAuthException) {
+            Log.w("Auth", "Firebase Auth error (${e.errorCode}): ${e.message}", e)
+            AuthResult.Error(e.localizedMessage ?: "Firebase authentication failed (${e.errorCode}).")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -188,15 +209,25 @@ class AuthRepository(
         preferences.setActiveLocalUserId(null)
 
         val currentCurrency = preferences.getPreferredCurrency()
+        val currentUnit = preferences.preferredMeasurementUnit.first()
         val profile = firestoreProfiles.ensureProfileOnGoogleSignIn(
             uid = user.uid,
             fullName = user.displayName ?: "Builder",
             email = user.email ?: "",
-            preferredCurrency = currentCurrency
-        ).getOrNull()
+            preferredCurrency = currentCurrency,
+            preferredMeasurementUnit = currentUnit.name
+        ).onFailure { err ->
+            Log.w("Auth", "Could not sync user profile document during sign-in: ${err.message}", err)
+        }.getOrNull()
 
         if (profile != null && profile.preferredCurrency.isNotBlank()) {
             preferences.setPreferredCurrency(profile.preferredCurrency)
+        }
+        if (profile != null && profile.preferredMeasurementUnit.isNotBlank()) {
+            val unit = MeasurementUnit.entries.firstOrNull {
+                it.name.equals(profile.preferredMeasurementUnit, ignoreCase = true)
+            } ?: MeasurementUnit.FEET
+            preferences.setPreferredMeasurementUnit(unit)
         }
 
         val session = AuthSession(
@@ -349,11 +380,20 @@ class AuthRepository(
         }
     }
 
-    suspend fun signOut(activityContext: Context) {
+    suspend fun syncPreferredMeasurementUnit(unit: MeasurementUnit) {
+        preferences.setPreferredMeasurementUnit(unit)
+        val current = _session.value
+        if (current != null && current.isGoogleAccount) {
+            firestoreProfiles.updatePreferredMeasurementUnit(current.uid, unit.name)
+        }
+    }
+
+    suspend fun signOut(context: Context) {
         withContext(NonCancellable) {
             runCatching { Firebase.auth.signOut() }
             runCatching {
-                CredentialManager.create(activityContext)
+                val activityOrApp = context.findActivity() ?: appContext
+                CredentialManager.create(activityOrApp)
                     .clearCredentialState(ClearCredentialStateRequest())
             }
             runCatching { preferences.setActiveLocalUserId(null) }
@@ -363,13 +403,17 @@ class AuthRepository(
 
     private fun resolveWebClientId(): String? {
         return runCatching {
-            val resId = appContext.resources.getIdentifier(
-                "default_web_client_id",
-                "string",
-                appContext.packageName
-            )
-            if (resId != 0) appContext.getString(resId).takeIf { it.isNotBlank() } else null
+            appContext.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
         }.getOrNull()
+    }
+
+    private fun Context.findActivity(): Activity? {
+        var ctx: Context? = this
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return ctx
+            ctx = ctx.baseContext
+        }
+        return null
     }
 
     private fun LocalUserEntity.toSession(): AuthSession = AuthSession(

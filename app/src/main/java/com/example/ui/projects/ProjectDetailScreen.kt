@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -200,24 +201,30 @@ fun ProjectDetailScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = MaterialTheme.shapes.extraSmall
+                                shape = MaterialTheme.shapes.extraSmall,
+                                modifier = Modifier.weight(1f, fill = false)
                             ) {
                                 Text(
                                     text = project.projectType,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
+                            Spacer(modifier = Modifier.weight(1f))
                             Text(
                                 text = "${(state.utilizationRatio * 100f).toInt().coerceAtLeast(0)}% utilized",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (state.isOverBudget) semantic.unpaid else MaterialTheme.colorScheme.primary
+                                color = if (state.isOverBudget) semantic.unpaid else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
@@ -229,7 +236,9 @@ fun ProjectDetailScreen(
                             )
                             Text(
                                 text = Formatters.formatCurrency(state.totalExpenses, project.currencyCode),
-                                style = NumericDisplayStyle
+                                style = NumericDisplayStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -240,29 +249,38 @@ fun ProjectDetailScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            MetricMini("Budget", Formatters.formatCurrency(project.estimatedBudget, project.currencyCode))
+                            MetricMini(
+                                label = "Budget",
+                                value = Formatters.formatCurrency(project.estimatedBudget, project.currencyCode),
+                                modifier = Modifier.weight(1f)
+                            )
                             MetricMini(
                                 label = if (state.remainingBudget >= 0) "Remaining" else "Over Budget",
                                 value = Formatters.formatCurrency(state.remainingBudget, project.currencyCode),
-                                highlightColor = if (state.isOverBudget) semantic.unpaid else semantic.paid
+                                highlightColor = if (state.isOverBudget) semantic.unpaid else semantic.paid,
+                                alignEnd = true,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             MetricMini(
                                 label = "Paid",
                                 value = Formatters.formatCurrency(state.paidExpenses, project.currencyCode),
-                                highlightColor = semantic.paid
+                                highlightColor = semantic.paid,
+                                modifier = Modifier.weight(1f)
                             )
                             MetricMini(
                                 label = "Unpaid Balance",
                                 value = Formatters.formatCurrency(state.unpaidExpenses, project.currencyCode),
-                                highlightColor = semantic.unpaid
+                                highlightColor = semantic.unpaid,
+                                alignEnd = true,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -279,23 +297,37 @@ fun ProjectDetailScreen(
                         onClick = { onAddExpense(project.id) },
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .testTag("project_detail_add_expense"),
-                        shape = MaterialTheme.shapes.medium
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Expense")
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Add Expense",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     FilledTonalButton(
                         onClick = { onGenerateProjectReportPdf(project, state.expenses) },
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .testTag("project_detail_export_pdf"),
-                        shape = MaterialTheme.shapes.medium
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("PDF Report")
+                        Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "PDF Report",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -362,7 +394,7 @@ fun ProjectDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -426,18 +458,27 @@ fun ProjectDetailScreen(
 private fun MetricMini(
     label: String,
     value: String,
-    highlightColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface
+    modifier: Modifier = Modifier,
+    highlightColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    alignEnd: Boolean = false
 ) {
-    Column {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
             style = NumericMediumStyle,
-            color = highlightColor
+            color = highlightColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

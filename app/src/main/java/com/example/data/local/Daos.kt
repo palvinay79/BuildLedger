@@ -20,6 +20,12 @@ interface ProjectDao {
     @Query("SELECT * FROM projects WHERE id = :projectId")
     fun observeProjectById(projectId: Long): Flow<ProjectEntity?>
 
+    @Query("SELECT * FROM projects ORDER BY isArchived ASC, updatedAt DESC")
+    suspend fun getAllProjectsOnce(): List<ProjectEntity>
+
+    @Query("SELECT * FROM projects WHERE syncId = :syncId LIMIT 1")
+    suspend fun getProjectBySyncId(syncId: String): ProjectEntity?
+
     @Query("SELECT * FROM projects WHERE id = :projectId")
     suspend fun getProjectById(projectId: Long): ProjectEntity?
 
@@ -40,6 +46,9 @@ interface ProjectDao {
 interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY isDefault DESC, name ASC")
     fun observeAllCategories(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories WHERE isDefault = 0 ORDER BY name ASC")
+    suspend fun getCustomCategoriesOnce(): List<CategoryEntity>
 
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun getCategoryCount(): Int
@@ -80,6 +89,14 @@ interface ExpenseDao {
     @Transaction
     @Query("SELECT * FROM expenses ORDER BY expenseDateMillis DESC, createdAt DESC")
     fun observeAllExpensesWithDetails(): Flow<List<ExpenseWithDetails>>
+
+    @Transaction
+    @Query("SELECT * FROM expenses ORDER BY expenseDateMillis DESC, createdAt DESC")
+    suspend fun getAllExpensesWithDetailsOnce(): List<ExpenseWithDetails>
+
+    @Transaction
+    @Query("SELECT * FROM expenses WHERE syncId = :syncId LIMIT 1")
+    suspend fun getExpenseBySyncId(syncId: String): ExpenseWithDetails?
 
     @Transaction
     @Query("SELECT * FROM expenses WHERE projectId = :projectId ORDER BY expenseDateMillis DESC, createdAt DESC")
@@ -170,6 +187,9 @@ interface LocalUserDao {
 interface CustomCurrencyDao {
     @Query("SELECT * FROM custom_currencies ORDER BY code ASC")
     fun observeAll(): Flow<List<CustomCurrencyEntity>>
+
+    @Query("SELECT * FROM custom_currencies ORDER BY code ASC")
+    suspend fun getAllOnce(): List<CustomCurrencyEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(currency: CustomCurrencyEntity)

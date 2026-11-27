@@ -11,13 +11,18 @@ import com.example.data.local.PaymentStatus
 import com.example.data.local.WorkerAttendanceEntity
 import com.example.data.local.WorkerEntity
 import com.example.data.local.WorkerPaymentEntity
+import com.example.data.sync.CloudSyncEngine
+import com.example.data.sync.FirestoreCloudSyncEngine
+import com.example.data.sync.OfflineOnlySyncEngine
 import com.example.domain.util.Formatters
 import kotlinx.coroutines.flow.Flow
 
 class SiteManagementRepository(
     private val database: BuildLedgerDatabase,
-    private val constructionRepository: ConstructionRepository
+    private val constructionRepository: ConstructionRepository,
+    private val syncEngine: CloudSyncEngine = OfflineOnlySyncEngine()
 ) {
+    private val projectDao = database.projectDao()
     private val materialDao = database.materialInventoryDao()
     private val labourDao = database.labourDao()
     private val categoryDao = database.categoryDao()
@@ -90,6 +95,9 @@ class SiteManagementRepository(
             )
         )
         materialDao.insertMaterials(starters)
+        materialDao.getMaterialsForProjectOnce(projectId).forEach { mat ->
+            syncEngine.scheduleMaterialUpsert(mat.id)
+        }
     }
 
     suspend fun saveMaterial(
@@ -108,12 +116,13 @@ class SiteManagementRepository(
             materialDao.updateMaterial(item.copy(updatedAt = now))
             item.id
         }
+        syncEngine.scheduleMaterialUpsert(savedId)
 
         val safeInitialQty = initialQuantity.coerceAtLeast(0.0)
         if (isNew && safeInitialQty > 0.0) {
             val safePrice = item.lastUnitPrice.coerceAtLeast(0.0)
             val totalCost = safeInitialQty * safePrice
-            materialDao.insertTransaction(
+            val txId = materialDao.insertTransaction(
                 MaterialTransactionEntity(
                     materialId = savedId,
                     projectId = item.projectId,
@@ -126,6 +135,7 @@ class SiteManagementRepository(
                     notes = "Initial stock"
                 )
             )
+            syncEngine.scheduleMaterialTransactionUpsert(txId)
             if (addToExpense && totalCost > 0.0) {
                 createProjectExpenseForMaterial(
                     projectId = item.projectId,
@@ -146,7 +156,14 @@ class SiteManagementRepository(
     }
 
     suspend fun deleteMaterial(materialId: Long) {
+        val existing = materialDao.getMaterialById(materialId)
+        val project = existing?.let { projectDao.getProjectById(it.projectId) }
         materialDao.deleteMaterialById(materialId)
+        if (existing != null && project != null) {
+            val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            val docId = FirestoreCloudSyncEngine.materialDocId(projSyncId, existing)
+            syncEngine.scheduleMaterialDelete(projSyncId, docId)
+        }
     }
 
     suspend fun recordMaterialTransaction(
@@ -178,6 +195,7 @@ class SiteManagementRepository(
                 notes = notes.trim()
             )
         )
+        syncEngine.scheduleMaterialTransactionUpsert(txId)
         if (type == MaterialTxType.PURCHASE) {
             val current = materialDao.getMaterialById(materialId)
             if (current != null) {
@@ -188,6 +206,7 @@ class SiteManagementRepository(
                         updatedAt = System.currentTimeMillis()
                     )
                 )
+                syncEngine.scheduleMaterialUpsert(materialId)
                 if (addToExpense && totalCost > 0.0) {
                     createProjectExpenseForMaterial(
                         projectId = projectId,
@@ -277,21 +296,37 @@ class SiteManagementRepository(
     }
 
     suspend fun deleteMaterialTransaction(txId: Long) {
+        val existing = materialDao.getTransactionById(txId)
+        val project = existing?.let { projectDao.getProjectById(it.projectId) }
         materialDao.deleteTransactionById(txId)
+        if (existing != null && project != null) {
+            val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            syncEngine.scheduleMaterialTransactionDelete(
+                FirestoreCloudSyncEngine.materialTxDocId(projSyncId, existing)
+            )
+        }
     }
 
     suspend fun saveWorker(worker: WorkerEntity): Long {
         val now = System.currentTimeMillis()
-        return if (worker.id == 0L) {
+        val savedId = if (worker.id == 0L) {
             labourDao.insertWorker(worker.copy(createdAt = now, updatedAt = now))
         } else {
             labourDao.updateWorker(worker.copy(updatedAt = now))
             worker.id
         }
+        syncEngine.scheduleWorkerUpsert(savedId)
+        return savedId
     }
 
     suspend fun deleteWorker(workerId: Long) {
+        val existing = labourDao.getWorkerById(workerId)
+        val project = existing?.let { projectDao.getProjectById(it.projectId) }
         labourDao.deleteWorkerById(workerId)
+        if (existing != null && project != null) {
+            val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            syncEngine.scheduleWorkerDelete(FirestoreCloudSyncEngine.workerDocId(projSyncId, existing))
+        }
     }
 
     suspend fun setWorkerAttendance(
@@ -330,10 +365,21 @@ class SiteManagementRepository(
                 )
             )
         }
+        syncEngine.scheduleAttendanceUpsert(workerId, dateKey)
     }
 
     suspend fun deleteAttendance(attendanceId: Long) {
+        val existing = labourDao.getAttendanceById(attendanceId)
+        val worker = existing?.let { labourDao.getWorkerById(it.workerId) }
+        val project = existing?.let { projectDao.getProjectById(it.projectId) }
         labourDao.deleteAttendanceById(attendanceId)
+        if (existing != null && worker != null && project != null) {
+            val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            val wrkDocId = FirestoreCloudSyncEngine.workerDocId(projSyncId, worker)
+            syncEngine.scheduleAttendanceDelete(
+                FirestoreCloudSyncEngine.attendanceDocId(wrkDocId, existing.dateKey)
+            )
+        }
     }
 
     suspend fun recordWorkerPayment(
@@ -345,7 +391,7 @@ class SiteManagementRepository(
         paymentMethod: String,
         notes: String
     ): Long {
-        return labourDao.insertPayment(
+        val id = labourDao.insertPayment(
             WorkerPaymentEntity(
                 workerId = workerId,
                 projectId = projectId,
@@ -356,9 +402,19 @@ class SiteManagementRepository(
                 notes = notes.trim()
             )
         )
+        syncEngine.scheduleWorkerPaymentUpsert(id)
+        return id
     }
 
     suspend fun deleteWorkerPayment(paymentId: Long) {
+        val existing = labourDao.getPaymentById(paymentId)
+        val project = existing?.let { projectDao.getProjectById(it.projectId) }
         labourDao.deletePaymentById(paymentId)
+        if (existing != null && project != null) {
+            val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            syncEngine.scheduleWorkerPaymentDelete(
+                FirestoreCloudSyncEngine.workerPaymentDocId(projSyncId, existing)
+            )
+        }
     }
 }
