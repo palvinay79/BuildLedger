@@ -11,6 +11,7 @@ import com.example.data.repository.SiteManagementRepository
 import com.example.data.repository.ThemePreferencesRepository
 import com.example.data.sync.CloudSyncEngine
 import com.example.data.sync.FirestoreCloudSyncEngine
+import com.example.domain.ai.ReceiptScannerService
 import com.example.domain.pdf.ConstructionPdfGenerator
 
 class AppContainer(context: Context) {
@@ -59,5 +60,9 @@ class AppContainer(context: Context) {
 
     val pdfGenerator: ConstructionPdfGenerator by lazy {
         ConstructionPdfGenerator(appContext)
+    }
+
+    val receiptScannerService: ReceiptScannerService by lazy {
+        ReceiptScannerService()
     }
 }

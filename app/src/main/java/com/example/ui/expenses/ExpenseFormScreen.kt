@@ -1,5 +1,7 @@
 package com.example.ui.expenses
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Button
@@ -36,12 +39,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.core.content.ContextCompat
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
@@ -50,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,11 +100,18 @@ fun ExpenseFormScreen(
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val suppliers by viewModel.suppliers.collectAsStateWithLifecycle()
+    val receiptScanState by viewModel.receiptScanState.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
 
     var form by remember { mutableStateOf(ExpenseFormState()) }
     var initialized by remember(expenseId, preselectedProjectId) { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    var pendingCameraPath by remember { mutableStateOf<String?>(null) }
+    var cameraNotice by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { viewModel.clearReceiptScan() }
+    }
 
     LaunchedEffect(expenseId, preselectedProjectId, projects.size, categories.size) {
         if (!initialized && (projects.isNotEmpty() || expenseId != null) && categories.isNotEmpty()) {
@@ -122,6 +133,73 @@ fun ExpenseFormScreen(
             if (copiedPath != null) {
                 form = form.copy(receiptImagePath = copiedPath)
             }
+        }
+    }
+
+    val scanGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            cameraNotice = null
+            val copiedPath = ReceiptFileHelper.copyUriToInternalStorage(context, uri)
+            if (copiedPath != null) {
+                form = form.copy(receiptImagePath = copiedPath)
+                viewModel.scanReceiptImage(copiedPath, categories)
+            }
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val capturedPath = pendingCameraPath
+        pendingCameraPath = null
+        if (success && capturedPath != null) {
+            cameraNotice = null
+            form = form.copy(receiptImagePath = capturedPath)
+            viewModel.scanReceiptImage(capturedPath, categories)
+        } else if (capturedPath != null) {
+            runCatching { File(capturedPath).delete() }
+        }
+    }
+
+    fun launchCameraCapture() {
+        val target = ReceiptFileHelper.createCameraCaptureTarget(context)
+        if (target == null) {
+            cameraNotice = "Could not prepare camera storage. Try Upload Bill instead."
+            return
+        }
+        val (file, uri) = target
+        pendingCameraPath = file.absolutePath
+        runCatching {
+            takePictureLauncher.launch(uri)
+        }.onFailure {
+            pendingCameraPath = null
+            runCatching { file.delete() }
+            cameraNotice = "Camera unavailable on this device. Use Upload Bill instead."
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            cameraNotice = null
+            launchCameraCapture()
+        } else {
+            cameraNotice = "Camera permission denied. You can still scan using Upload Bill."
+        }
+    }
+
+    fun requestCameraAndScan() {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            launchCameraCapture()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -184,6 +262,17 @@ fun ExpenseFormScreen(
                     .widthIn(max = 680.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // AI Receipt / Bill Scanner Banner
+                AiBillScannerCard(
+                    onCaptureWithCamera = ::requestCameraAndScan,
+                    onPickBillFromGallery = {
+                        scanGalleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    cameraNotice = cameraNotice
+                )
+
                 // Section 1: Project, Date & Category
                 Text(
                     text = "Classification",
@@ -544,6 +633,27 @@ fun ExpenseFormScreen(
                                     .clip(MaterialTheme.shapes.small),
                                 contentScale = ContentScale.Crop
                             )
+                            FilledTonalButton(
+                                onClick = {
+                                    form.receiptImagePath?.let { path ->
+                                        viewModel.scanReceiptImage(path, categories)
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .testTag("scan_attached_receipt_button")
+                            ) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Scan Attached Bill with AI",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -652,6 +762,38 @@ fun ExpenseFormScreen(
             },
             onDeleteCategory = { cat -> viewModel.deleteCategory(cat) },
             onDismiss = { showCategoryManager = false }
+        )
+    }
+
+    if (receiptScanState !is ReceiptScanUiState.Idle) {
+        ReceiptScannerReviewSheet(
+            scanState = receiptScanState,
+            currencyCode = currency,
+            categories = categories,
+            onRetryScan = { path -> viewModel.scanReceiptImage(path, categories) },
+            onFillForm = { reviewed ->
+                form = viewModel.applyScannedReceiptToForm(
+                    currentForm = form,
+                    reviewed = reviewed,
+                    availableCategories = categories
+                )
+                viewModel.clearReceiptScan()
+            },
+            onConfirmAndSave = { reviewed ->
+                val updatedForm = viewModel.applyScannedReceiptToForm(
+                    currentForm = form,
+                    reviewed = reviewed,
+                    availableCategories = categories
+                )
+                form = updatedForm
+                viewModel.clearReceiptScan()
+                viewModel.saveExpense(
+                    form = updatedForm,
+                    onSaved = onExpenseSaved,
+                    onValidationError = { errored -> form = errored }
+                )
+            },
+            onDismiss = { viewModel.clearReceiptScan() }
         )
     }
 }

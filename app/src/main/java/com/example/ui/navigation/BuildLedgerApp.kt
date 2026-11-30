@@ -176,7 +176,12 @@ fun BuildLedgerApp(
     val siteManagementViewModel: SiteManagementViewModel = viewModel(
         factory = SiteManagementViewModel.factory(container.siteManagementRepository)
     )
-    val expensesViewModel: ExpensesViewModel = viewModel(factory = ExpensesViewModel.factory(container.repository))
+    val expensesViewModel: ExpensesViewModel = viewModel(
+        factory = ExpensesViewModel.factory(
+            repository = container.repository,
+            receiptScannerService = container.receiptScannerService
+        )
+    )
     val calculatorsViewModel: CalculatorsViewModel = viewModel()
     val reportsViewModel: ReportsViewModel = viewModel(factory = ReportsViewModel.factory(container.repository))
 

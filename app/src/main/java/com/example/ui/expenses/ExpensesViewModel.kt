@@ -1,5 +1,6 @@
 package com.example.ui.expenses
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,17 +12,29 @@ import com.example.data.local.PaymentStatus
 import com.example.data.local.ProjectEntity
 import com.example.data.local.SupplierEntity
 import com.example.data.repository.ConstructionRepository
+import com.example.domain.ai.ReceiptScannerService
+import com.example.domain.ai.ScannedReceiptResult
 import com.example.domain.calculator.ExpenseCalculationBreakdown
 import com.example.domain.calculator.ExpenseCalculator
 import com.example.domain.calculator.ExpenseLineDraft
 import com.example.domain.util.Formatters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+sealed interface ReceiptScanUiState {
+    data object Idle : ReceiptScanUiState
+    data class Scanning(val imagePath: String) : ReceiptScanUiState
+    data class ReviewReady(val result: ScannedReceiptResult) : ReceiptScanUiState
+    data class Error(val imagePath: String, val message: String) : ReceiptScanUiState
+}
 
 data class ExpensePrefillDraft(
     val categoryName: String,
@@ -81,13 +94,18 @@ data class ExpenseFormState(
 }
 
 class ExpensesViewModel(
-    private val repository: ConstructionRepository
+    private val repository: ConstructionRepository,
+    private val receiptScannerService: ReceiptScannerService = ReceiptScannerService()
 ) : ViewModel() {
 
     private val searchQueryFlow = MutableStateFlow("")
     private val selectedProjectFilter = MutableStateFlow<Long?>(null)
     private val selectedCategoryFilter = MutableStateFlow<Long?>(null)
     private val selectedStatusFilter = MutableStateFlow<String?>(null)
+
+    private val _receiptScanState = MutableStateFlow<ReceiptScanUiState>(ReceiptScanUiState.Idle)
+    val receiptScanState: StateFlow<ReceiptScanUiState> = _receiptScanState.asStateFlow()
+    private var activeScanJob: Job? = null
 
     private var pendingPrefill: ExpensePrefillDraft? = null
 
@@ -159,6 +177,92 @@ class ExpensesViewModel(
 
     fun setPrefillFromCalculator(draft: ExpensePrefillDraft) {
         pendingPrefill = draft
+    }
+
+    fun scanReceiptImage(
+        imagePath: String,
+        availableCategories: List<CategoryEntity>
+    ) {
+        activeScanJob?.cancel()
+        activeScanJob = viewModelScope.launch {
+            _receiptScanState.value = ReceiptScanUiState.Scanning(imagePath)
+            try {
+                val scanned = receiptScannerService.scanReceipt(
+                    imagePath = imagePath,
+                    availableCategories = availableCategories.map { it.name }
+                )
+                _receiptScanState.value = ReceiptScanUiState.ReviewReady(scanned)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ExpensesViewModel", "AI receipt scan failed", e)
+                _receiptScanState.value = ReceiptScanUiState.Error(
+                    imagePath = imagePath,
+                    message = e.localizedMessage ?: "Failed to read the receipt. Please try again with a clearer photo."
+                )
+            }
+        }
+    }
+
+    fun clearReceiptScan() {
+        activeScanJob?.cancel()
+        activeScanJob = null
+        _receiptScanState.value = ReceiptScanUiState.Idle
+    }
+
+    fun applyScannedReceiptToForm(
+        currentForm: ExpenseFormState,
+        reviewed: ScannedReceiptResult,
+        availableCategories: List<CategoryEntity>
+    ): ExpenseFormState {
+        val includedItems = reviewed.items.filter { it.included && it.materialName.isNotBlank() }
+        val mappedDrafts = if (includedItems.isNotEmpty()) {
+            includedItems.map { item ->
+                ExpenseLineDraft(
+                    id = UUID.randomUUID().toString(),
+                    itemName = item.materialName.trim(),
+                    description = item.description.trim(),
+                    quantityText = stripZeros(item.quantity.coerceAtLeast(0.001)),
+                    unit = item.unit,
+                    rateText = if (item.rate > 0.0) stripZeros(item.rate) else ""
+                )
+            }
+        } else {
+            currentForm.items
+        }
+
+        val matchedCategory = availableCategories.firstOrNull {
+            it.name.equals(reviewed.suggestedCategory.trim(), ignoreCase = true)
+        } ?: availableCategories.firstOrNull { cat ->
+            reviewed.suggestedCategory.isNotBlank() &&
+                (cat.name.contains(reviewed.suggestedCategory.trim(), ignoreCase = true) ||
+                    reviewed.suggestedCategory.trim().contains(cat.name, ignoreCase = true))
+        }
+
+        val combinedNotes = buildString {
+            if (reviewed.notes.isNotBlank()) append(reviewed.notes.trim())
+            if (currentForm.notes.isNotBlank() && !currentForm.notes.contains(reviewed.notes.trim())) {
+                if (isNotEmpty()) append("\n")
+                append(currentForm.notes.trim())
+            }
+        }
+
+        return currentForm.copy(
+            categoryId = matchedCategory?.id ?: currentForm.categoryId,
+            categoryName = matchedCategory?.name ?: currentForm.categoryName,
+            categoryError = if (matchedCategory != null) null else currentForm.categoryError,
+            expenseDateMillis = reviewed.billDateMillis ?: currentForm.expenseDateMillis,
+            referenceNumber = reviewed.billNumber.ifBlank { currentForm.referenceNumber },
+            supplierName = reviewed.supplierName.ifBlank { currentForm.supplierName },
+            supplierContact = reviewed.supplierContact.ifBlank { currentForm.supplierContact },
+            items = mappedDrafts,
+            itemsError = null,
+            discountText = if (reviewed.discountAmount > 0.0) stripZeros(reviewed.discountAmount) else "",
+            taxPercentageText = if (reviewed.taxPercentage > 0.0) stripZeros(reviewed.taxPercentage) else "",
+            transportText = if (reviewed.transportationCharges > 0.0) stripZeros(reviewed.transportationCharges) else "",
+            notes = combinedNotes,
+            receiptImagePath = reviewed.imagePath
+        )
     }
 
     fun updateSearchQuery(query: String) {
@@ -410,11 +514,14 @@ class ExpensesViewModel(
     }
 
     companion object {
-        fun factory(repository: ConstructionRepository): ViewModelProvider.Factory =
+        fun factory(
+            repository: ConstructionRepository,
+            receiptScannerService: ReceiptScannerService = ReceiptScannerService()
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return ExpensesViewModel(repository) as T
+                    return ExpensesViewModel(repository, receiptScannerService) as T
                 }
             }
     }

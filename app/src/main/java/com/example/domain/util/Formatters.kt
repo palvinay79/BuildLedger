@@ -1,7 +1,12 @@
 package com.example.domain.util
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
+import androidx.core.content.FileProvider
 import java.io.File
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -365,6 +370,84 @@ object ReceiptFileHelper {
                 }
             } ?: return null
             destFile.absolutePath
+        }.getOrNull()
+    }
+
+    fun createCameraCaptureTarget(context: Context): Pair<File, Uri>? {
+        return runCatching {
+            val receiptsDir = File(context.filesDir, "receipts").apply {
+                if (!exists()) mkdirs()
+            }
+            val photoFile = File(receiptsDir, "bill_scan_${UUID.randomUUID()}.jpg")
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile
+            )
+            photoFile to contentUri
+        }.getOrNull()
+    }
+
+    fun decodeBitmapForAi(imagePath: String, maxDimension: Int = 1600): Bitmap? {
+        return runCatching {
+            val file = File(imagePath)
+            if (!file.exists() || file.length() == 0L) return null
+
+            val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(imagePath, boundsOptions)
+            val rawWidth = boundsOptions.outWidth
+            val rawHeight = boundsOptions.outHeight
+            if (rawWidth <= 0 || rawHeight <= 0) return null
+
+            var sampleSize = 1
+            while (rawWidth / sampleSize > maxDimension * 2 || rawHeight / sampleSize > maxDimension * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(imagePath, decodeOptions) ?: return null
+
+            val rotationDegrees = runCatching {
+                when (ExifInterface(imagePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            }.getOrDefault(0f)
+
+            val longestSide = maxOf(decoded.width, decoded.height)
+            val scale = if (longestSide > maxDimension) {
+                maxDimension.toFloat() / longestSide.toFloat()
+            } else {
+                1f
+            }
+
+            if (rotationDegrees == 0f && scale == 1f) {
+                decoded
+            } else {
+                val matrix = Matrix().apply {
+                    if (scale < 1f) postScale(scale, scale)
+                    if (rotationDegrees != 0f) postRotate(rotationDegrees)
+                }
+                val transformed = Bitmap.createBitmap(
+                    decoded,
+                    0,
+                    0,
+                    decoded.width,
+                    decoded.height,
+                    matrix,
+                    true
+                )
+                if (transformed != decoded) decoded.recycle()
+                transformed
+            }
         }.getOrNull()
     }
 }
