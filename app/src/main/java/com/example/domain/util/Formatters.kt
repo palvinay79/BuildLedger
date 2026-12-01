@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.example.R
 import java.io.File
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -284,6 +285,48 @@ object Formatters {
     fun formatDate(millis: Long): String {
         val sdf = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
         return sdf.format(Date(millis))
+    }
+
+    fun formatDateTime(millis: Long): String {
+        val sdf = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+        return sdf.format(Date(millis))
+    }
+
+    fun formatTimeOfDay(hour24: Int, minute: Int): String {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour24.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
+        }
+        val sdf = SimpleDateFormat("hh:mm a", Locale.getDefault())
+        return sdf.format(cal.time)
+    }
+
+    fun formatRelativeTime(millis: Long, nowMillis: Long = System.currentTimeMillis()): String {
+        val diff = nowMillis - millis
+        return when {
+            diff < 0L -> formatDateTime(millis)
+            diff < 60_000L -> "Just now"
+            diff < 3_600_000L -> "${(diff / 60_000L)}m ago"
+            diff < 86_400_000L -> "${(diff / 3_600_000L)}h ago"
+            diff < 7 * 86_400_000L -> "${(diff / 86_400_000L)}d ago"
+            else -> formatShortDate(millis)
+        }
+    }
+
+    fun formatRelativeTime(
+        context: Context,
+        millis: Long,
+        nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        val diff = nowMillis - millis
+        return when {
+            diff < 0L -> formatDateTime(millis)
+            diff < 60_000L -> context.getString(R.string.time_just_now)
+            diff < 3_600_000L -> context.getString(R.string.time_minutes_ago, (diff / 60_000L).toInt())
+            diff < 86_400_000L -> context.getString(R.string.time_hours_ago, (diff / 3_600_000L).toInt())
+            diff < 7 * 86_400_000L -> context.getString(R.string.time_days_ago, (diff / 86_400_000L).toInt())
+            else -> formatShortDate(millis)
+        }
     }
 
     fun formatShortDate(millis: Long): String {

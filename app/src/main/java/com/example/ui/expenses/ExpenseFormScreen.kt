@@ -65,12 +65,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.local.PaymentStatus
 import com.example.domain.calculator.ExpenseLineDraft
 import com.example.domain.util.Formatters
@@ -213,14 +215,14 @@ fun ExpenseFormScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isEditing) "Edit Expense" else "Record Expense",
+                        text = if (isEditing) stringResource(R.string.expense_edit_title) else stringResource(R.string.expense_record_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -239,9 +241,9 @@ fun ExpenseFormScreen(
                 contentAlignment = Alignment.Center
             ) {
                 EmptyStateCard(
-                    title = "Create a Project First",
-                    body = "Expenses must be linked to a construction project. Create your first project now, then return to log expenses.",
-                    actionLabel = "Create Project",
+                    title = stringResource(R.string.empty_projects_title),
+                    body = stringResource(R.string.dashboard_create_project_first_msg),
+                    actionLabel = stringResource(R.string.action_create_project),
                     onAction = onCreateProject
                 )
             }
@@ -275,14 +277,14 @@ fun ExpenseFormScreen(
 
                 // Section 1: Project, Date & Category
                 Text(
-                    text = "Classification",
+                    text = stringResource(R.string.expense_classification),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
 
                 DropdownSelectorField(
-                    label = "Project *",
-                    selectedLabel = selectedProject?.name ?: "Select project",
+                    label = stringResource(R.string.expense_project_label),
+                    selectedLabel = selectedProject?.name ?: stringResource(R.string.expense_select_project),
                     options = projects,
                     optionLabel = { "${it.name} (${it.currencyCode})" },
                     onOptionSelected = { proj ->
@@ -298,7 +300,7 @@ fun ExpenseFormScreen(
                     verticalAlignment = Alignment.Top
                 ) {
                     DatePickerOutlinedField(
-                        label = "Expense Date",
+                        label = stringResource(R.string.expense_date),
                         dateMillis = form.expenseDateMillis,
                         onDateSelected = { form = form.copy(expenseDateMillis = it) },
                         modifier = Modifier.weight(1f)
@@ -306,7 +308,7 @@ fun ExpenseFormScreen(
                     OutlinedTextField(
                         value = form.referenceNumber,
                         onValueChange = { form = form.copy(referenceNumber = it) },
-                        label = { Text("Ref / Bill No.") },
+                        label = { Text(stringResource(R.string.expense_ref_no)) },
                         placeholder = { Text("INV-104") },
                         singleLine = true,
                         modifier = Modifier
@@ -321,8 +323,8 @@ fun ExpenseFormScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DropdownSelectorField(
-                        label = "Expense Category *",
-                        selectedLabel = form.categoryName.ifBlank { "Select category" },
+                        label = stringResource(R.string.expense_category),
+                        selectedLabel = form.categoryName.ifBlank { stringResource(R.string.expense_select_category) },
                         options = categories,
                         optionLabel = { it.name },
                         onOptionSelected = { cat ->
@@ -336,7 +338,7 @@ fun ExpenseFormScreen(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("expense_form_add_category")
                     ) {
-                        Text("+ Custom", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.expense_custom_category), maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -347,7 +349,7 @@ fun ExpenseFormScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Line Items (${form.items.size})",
+                        text = stringResource(R.string.expense_line_items, form.items.size),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -366,7 +368,7 @@ fun ExpenseFormScreen(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Item", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.expense_add_item), maxLines = 1, softWrap = false)
                     }
                 }
 

@@ -42,7 +42,8 @@ interface ConstructionRepository {
 
 class OfflineFirstConstructionRepository(
     private val database: BuildLedgerDatabase,
-    override val syncEngine: CloudSyncEngine = OfflineOnlySyncEngine()
+    override val syncEngine: CloudSyncEngine = OfflineOnlySyncEngine(),
+    private val onDataMutated: (() -> Unit)? = null
 ) : ConstructionRepository {
 
     private val projectDao = database.projectDao()
@@ -111,12 +112,14 @@ class OfflineFirstConstructionRepository(
             project.id
         }
         syncEngine.scheduleProjectUpsert(savedId)
+        onDataMutated?.invoke()
         return savedId
     }
 
     override suspend fun setProjectArchived(projectId: Long, archived: Boolean) {
         projectDao.setArchived(projectId, archived)
         syncEngine.scheduleProjectUpsert(projectId)
+        onDataMutated?.invoke()
     }
 
     override suspend fun deleteProject(projectId: Long) {
@@ -125,6 +128,7 @@ class OfflineFirstConstructionRepository(
         if (existing != null) {
             syncEngine.scheduleProjectDelete(existing.syncId)
         }
+        onDataMutated?.invoke()
     }
 
     override suspend fun countExpensesForProject(projectId: Long): Int =
@@ -202,6 +206,7 @@ class OfflineFirstConstructionRepository(
             recordInitialPayment = true
         )
         syncEngine.scheduleExpenseUpsert(savedId)
+        onDataMutated?.invoke()
         return savedId
     }
 
@@ -211,6 +216,7 @@ class OfflineFirstConstructionRepository(
         if (existing != null) {
             syncEngine.scheduleExpenseDelete(existing.expense.syncId)
         }
+        onDataMutated?.invoke()
     }
 
     override suspend fun getExpenseById(expenseId: Long): ExpenseWithDetails? =

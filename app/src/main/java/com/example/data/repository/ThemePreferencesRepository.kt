@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.calculator.MeasurementUnit
 import com.example.ui.theme.ThemeMode
@@ -19,6 +20,7 @@ class ThemePreferencesRepository(private val context: Context) {
     private val currencyKey = stringPreferencesKey("preferred_currency")
     private val measurementUnitKey = stringPreferencesKey("preferred_measurement_unit")
     private val localUserIdKey = stringPreferencesKey("active_local_user_id")
+    private val initialSetupCompletedUsersKey = stringSetPreferencesKey("initial_setup_completed_users")
 
     val themeMode: Flow<ThemeMode> = context.settingsDataStore.data.map { prefs ->
         when (prefs[themeKey]) {
@@ -39,6 +41,12 @@ class ThemePreferencesRepository(private val context: Context) {
     val activeLocalUserId: Flow<String?> = context.settingsDataStore.data.map { prefs ->
         prefs[localUserIdKey]?.takeIf { it.isNotBlank() }
     }
+
+    fun isInitialSetupCompleted(userId: String): Flow<Boolean> =
+        context.settingsDataStore.data.map { prefs ->
+            val completedUsers = prefs[initialSetupCompletedUsersKey] ?: emptySet()
+            userId.isNotBlank() && userId in completedUsers
+        }
 
     suspend fun getActiveLocalUserId(): String? = activeLocalUserId.first()
 
@@ -71,6 +79,14 @@ class ThemePreferencesRepository(private val context: Context) {
             } else {
                 prefs[localUserIdKey] = userId
             }
+        }
+    }
+
+    suspend fun markInitialSetupCompleted(userId: String) {
+        if (userId.isBlank()) return
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[initialSetupCompletedUsersKey] ?: emptySet()
+            prefs[initialSetupCompletedUsersKey] = current + userId
         }
     }
 }

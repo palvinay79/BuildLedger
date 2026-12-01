@@ -45,10 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.ProjectSummary
 import com.example.domain.util.Formatters
 import com.example.ui.components.BudgetProgressBar
@@ -88,7 +90,7 @@ fun ProjectsScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Projects",
+                    text = stringResource(R.string.nav_projects),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -96,7 +98,7 @@ fun ProjectsScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${state.totalCount} construction site${if (state.totalCount == 1) "" else "s"} tracked",
+                    text = stringResource(R.string.dashboard_active_count, state.totalCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -114,7 +116,7 @@ fun ProjectsScreen(
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = "New Site",
+                    text = stringResource(R.string.action_new_project),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
@@ -127,15 +129,24 @@ fun ProjectsScreen(
         ModernSearchBar(
             query = state.searchQuery,
             onQueryChange = viewModel::updateSearchQuery,
-            placeholder = "Search sites, clients, addresses...",
+            placeholder = stringResource(R.string.projects_search_hint),
             modifier = Modifier.testTag("projects_search_input")
         )
 
         // Sleek Segmented Tab Control (Active | Archived | All)
+        val filterActiveLabel = stringResource(R.string.projects_filter_active)
+        val filterArchivedLabel = stringResource(R.string.projects_filter_archived)
+        val filterAllLabel = stringResource(R.string.projects_filter_all)
         ModernSegmentedControl(
             items = ProjectFilter.entries,
             selectedItem = state.filter,
-            itemLabel = { it.label },
+            itemLabel = {
+                when (it) {
+                    ProjectFilter.ACTIVE -> filterActiveLabel
+                    ProjectFilter.ARCHIVED -> filterArchivedLabel
+                    ProjectFilter.ALL -> filterAllLabel
+                }
+            },
             onItemSelected = viewModel::updateFilter,
             itemTestTag = { "project_filter_${it.name.lowercase()}" }
         )
@@ -148,14 +159,10 @@ fun ProjectsScreen(
                 contentAlignment = Alignment.TopCenter
             ) {
                 EmptyStateCard(
-                    title = if (state.totalCount == 0) "No Construction Projects Yet" else "No Matching Projects",
-                    body = if (state.totalCount == 0) {
-                        "Create your first house, shop, office, or renovation project to track budgets, suppliers, and site expenses."
-                    } else {
-                        "Try switching the Active/Archived filter or clearing your search."
-                    },
+                    title = stringResource(R.string.empty_projects_title),
+                    body = stringResource(R.string.empty_projects_body),
                     showIllustration = state.totalCount == 0,
-                    actionLabel = if (state.totalCount == 0) "Create Project" else null,
+                    actionLabel = if (state.totalCount == 0) stringResource(R.string.action_create_project) else null,
                     actionTestTag = "projects_empty_create_button",
                     onAction = if (state.totalCount == 0) onCreateProject else null,
                     modifier = Modifier.padding(top = 8.dp)
@@ -183,15 +190,10 @@ fun ProjectsScreen(
     }
 
     pendingDelete?.let { target ->
-        val expenseNote = if (target.expenseCount > 0) {
-            " This will permanently delete ${target.expenseCount} associated expense record${if (target.expenseCount == 1) "" else "s"} linked to this project."
-        } else {
-            ""
-        }
         ConfirmActionDialog(
-            title = "Delete Project?",
-            message = "Are you sure you want to delete \"${target.project.name}\"?$expenseNote This action cannot be undone.",
-            confirmLabel = "Delete Project",
+            title = stringResource(R.string.project_delete_title),
+            message = stringResource(R.string.project_delete_msg, target.project.name),
+            confirmLabel = stringResource(R.string.action_delete),
             isDestructive = true,
             onConfirm = {
                 viewModel.deleteProject(target.project.id)
@@ -263,7 +265,7 @@ private fun ModernProjectCard(
                                 shape = RoundedCornerShape(999.dp)
                             ) {
                                 Text(
-                                    text = "Archived",
+                                    text = stringResource(R.string.projects_filter_archived),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -298,7 +300,7 @@ private fun ModernProjectCard(
                         onDismissRequest = { menuExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Edit Project") },
+                            text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -306,7 +308,15 @@ private fun ModernProjectCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (project.isArchived) "Restore Project" else "Archive Project") },
+                            text = {
+                                Text(
+                                    if (project.isArchived) {
+                                        stringResource(R.string.action_unarchive)
+                                    } else {
+                                        stringResource(R.string.action_archive)
+                                    }
+                                )
+                            },
                             leadingIcon = {
                                 Icon(
                                     if (project.isArchived) Icons.Filled.Unarchive else Icons.Filled.Archive,
@@ -319,7 +329,7 @@ private fun ModernProjectCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete Project", color = MaterialTheme.colorScheme.error) },
+                            text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Filled.Delete,
@@ -425,7 +435,7 @@ private fun ModernProjectCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Spent",
+                            stringResource(R.string.dashboard_total_expenses),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -444,7 +454,7 @@ private fun ModernProjectCard(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            "Budget",
+                            stringResource(R.string.project_budget),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -463,7 +473,11 @@ private fun ModernProjectCard(
                         horizontalAlignment = Alignment.End
                     ) {
                         Text(
-                            text = if (summary.remainingBudget >= 0) "Remaining" else "Over",
+                            text = if (summary.remainingBudget >= 0) {
+                                stringResource(R.string.dashboard_remaining)
+                            } else {
+                                stringResource(R.string.dashboard_over_budget)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

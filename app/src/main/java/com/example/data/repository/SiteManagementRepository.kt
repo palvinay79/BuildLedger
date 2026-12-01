@@ -20,7 +20,8 @@ import kotlinx.coroutines.flow.Flow
 class SiteManagementRepository(
     private val database: BuildLedgerDatabase,
     private val constructionRepository: ConstructionRepository,
-    private val syncEngine: CloudSyncEngine = OfflineOnlySyncEngine()
+    private val syncEngine: CloudSyncEngine = OfflineOnlySyncEngine(),
+    private val onDataMutated: (() -> Unit)? = null
 ) {
     private val projectDao = database.projectDao()
     private val materialDao = database.materialInventoryDao()
@@ -152,6 +153,7 @@ class SiteManagementRepository(
                 )
             }
         }
+        onDataMutated?.invoke()
         return savedId
     }
 
@@ -164,6 +166,7 @@ class SiteManagementRepository(
             val docId = FirestoreCloudSyncEngine.materialDocId(projSyncId, existing)
             syncEngine.scheduleMaterialDelete(projSyncId, docId)
         }
+        onDataMutated?.invoke()
     }
 
     suspend fun recordMaterialTransaction(
@@ -224,6 +227,7 @@ class SiteManagementRepository(
                 }
             }
         }
+        onDataMutated?.invoke()
         return txId
     }
 
@@ -305,6 +309,7 @@ class SiteManagementRepository(
                 FirestoreCloudSyncEngine.materialTxDocId(projSyncId, existing)
             )
         }
+        onDataMutated?.invoke()
     }
 
     suspend fun saveWorker(worker: WorkerEntity): Long {
@@ -316,6 +321,7 @@ class SiteManagementRepository(
             worker.id
         }
         syncEngine.scheduleWorkerUpsert(savedId)
+        onDataMutated?.invoke()
         return savedId
     }
 
@@ -327,6 +333,7 @@ class SiteManagementRepository(
             val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
             syncEngine.scheduleWorkerDelete(FirestoreCloudSyncEngine.workerDocId(projSyncId, existing))
         }
+        onDataMutated?.invoke()
     }
 
     suspend fun setWorkerAttendance(
@@ -366,6 +373,7 @@ class SiteManagementRepository(
             )
         }
         syncEngine.scheduleAttendanceUpsert(workerId, dateKey)
+        onDataMutated?.invoke()
     }
 
     suspend fun deleteAttendance(attendanceId: Long) {
@@ -380,6 +388,7 @@ class SiteManagementRepository(
                 FirestoreCloudSyncEngine.attendanceDocId(wrkDocId, existing.dateKey)
             )
         }
+        onDataMutated?.invoke()
     }
 
     suspend fun recordWorkerPayment(
@@ -403,6 +412,7 @@ class SiteManagementRepository(
             )
         )
         syncEngine.scheduleWorkerPaymentUpsert(id)
+        onDataMutated?.invoke()
         return id
     }
 
@@ -416,5 +426,6 @@ class SiteManagementRepository(
                 FirestoreCloudSyncEngine.workerPaymentDocId(projSyncId, existing)
             )
         }
+        onDataMutated?.invoke()
     }
 }

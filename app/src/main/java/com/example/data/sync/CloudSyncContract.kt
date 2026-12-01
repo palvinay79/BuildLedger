@@ -50,6 +50,12 @@ interface CloudSyncEngine {
     fun scheduleAttendanceDelete(docId: String)
     fun scheduleWorkerPaymentUpsert(paymentId: Long)
     fun scheduleWorkerPaymentDelete(docId: String)
+    fun scheduleReminderUpsert(reminderSyncId: String)
+    fun scheduleReminderDelete(reminderSyncId: String)
+    fun scheduleNotificationUpsert(notificationSyncId: String)
+    fun scheduleNotificationDelete(notificationSyncId: String)
+    fun scheduleNotificationSettingsUpsert(userId: String)
+    fun setOnSyncCompletedListener(listener: (suspend (String) -> Unit)?)
 }
 
 class OfflineOnlySyncEngine : CloudSyncEngine {
@@ -79,4 +85,10 @@ class OfflineOnlySyncEngine : CloudSyncEngine {
     override fun scheduleAttendanceDelete(docId: String) = Unit
     override fun scheduleWorkerPaymentUpsert(paymentId: Long) = Unit
     override fun scheduleWorkerPaymentDelete(docId: String) = Unit
+    override fun scheduleReminderUpsert(reminderSyncId: String) = Unit
+    override fun scheduleReminderDelete(reminderSyncId: String) = Unit
+    override fun scheduleNotificationUpsert(notificationSyncId: String) = Unit
+    override fun scheduleNotificationDelete(notificationSyncId: String) = Unit
+    override fun scheduleNotificationSettingsUpsert(userId: String) = Unit
+    override fun setOnSyncCompletedListener(listener: (suspend (String) -> Unit)?) = Unit
 }

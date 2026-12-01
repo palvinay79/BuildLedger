@@ -33,10 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.ExpenseWithDetails
 import com.example.data.local.ProjectEntity
 import com.example.domain.util.Formatters
@@ -75,13 +77,13 @@ fun ReportsScreen(
         item {
             Column {
                 Text(
-                    text = "Reports & PDF",
+                    text = stringResource(R.string.nav_reports),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Multi-dimensional cost analytics & native A4 PDF export",
+                    text = stringResource(R.string.action_pdf_report),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -92,8 +94,14 @@ fun ReportsScreen(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(ReportType.entries) { type ->
+                    val label = when (type) {
+                        ReportType.DAILY -> stringResource(R.string.reports_period_daily)
+                        ReportType.WEEKLY -> stringResource(R.string.reports_period_weekly)
+                        ReportType.MONTHLY -> stringResource(R.string.reports_period_monthly)
+                        else -> type.label
+                    }
                     ModernPillChip(
-                        label = type.label,
+                        label = label,
                         selected = state.selectedType == type,
                         onClick = { viewModel.selectReportType(type) },
                         modifier = Modifier.testTag("report_tab_${type.name.lowercase()}")
@@ -108,7 +116,7 @@ fun ReportsScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         ModernPillChip(
-                            label = "All Projects",
+                            label = stringResource(R.string.projects_filter_all),
                             selected = state.selectedProjectId == null,
                             onClick = { viewModel.selectProject(null) }
                         )
@@ -165,7 +173,7 @@ fun ReportsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "TOTAL SPEND",
+                                stringResource(R.string.dashboard_total_expenses).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.65f),
                                 maxLines = 1,
@@ -185,7 +193,7 @@ fun ReportsScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                "PAID",
+                                stringResource(R.string.project_paid).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.65f),
                                 maxLines = 1,
@@ -205,7 +213,7 @@ fun ReportsScreen(
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                "UNPAID",
+                                stringResource(R.string.expense_status_unpaid).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.65f),
                                 maxLines = 1,
@@ -245,7 +253,7 @@ fun ReportsScreen(
                         Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Export Expense Report PDF",
+                            text = stringResource(R.string.action_export_pdf),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -336,7 +344,7 @@ fun ReportsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Note: Generated Construction Expense Reports are internal cost management records and are not legally valid tax invoices.",
+                    text = stringResource(R.string.pdf_not_tax_invoice_notice),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp)

@@ -61,10 +61,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.domain.calculator.CalculatorType
 import com.example.domain.calculator.MeasurementUnit
 import com.example.domain.util.Formatters
@@ -173,7 +175,7 @@ fun CalculatorsScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Calculators",
+                    text = stringResource(R.string.nav_calculators),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -181,7 +183,7 @@ fun CalculatorsScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Quick material & cost estimator",
+                    text = stringResource(R.string.calc_estimated_cost),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -251,7 +253,7 @@ fun CalculatorsScreen(
                                         )
                                         if (isDefault) {
                                             Text(
-                                                text = "Default",
+                                                text = stringResource(R.string.setup_default_badge),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
@@ -64,18 +66,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.auth.AuthSession
 import com.example.data.auth.CountryCodeCatalog
 import com.example.data.auth.CountryCodeOption
 import com.example.data.sync.CloudSyncState
 import com.example.data.sync.CloudSyncStatus
 import com.example.domain.calculator.MeasurementUnit
+import com.example.domain.i18n.AppLocaleManager
 import com.example.domain.util.CurrencyOption
 import com.example.domain.util.Formatters
 import com.example.ui.components.ModernSegmentedControl
@@ -104,7 +110,7 @@ fun CountryCodePickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Select Country Code",
+                text = stringResource(R.string.settings_select_country_code),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -114,7 +120,7 @@ fun CountryCodePickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search country or code...") },
+                    placeholder = { Text(stringResource(R.string.settings_search_country)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -163,7 +169,7 @@ fun CountryCodePickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(stringResource(R.string.action_close))
             }
         }
     )
@@ -218,14 +224,14 @@ fun CurrencySwitcherSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "App Currency",
+                        text = stringResource(R.string.settings_app_currency),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Switch default currency or add your own",
+                        text = stringResource(R.string.settings_app_currency_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -250,7 +256,7 @@ fun CurrencySwitcherSheet(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (showAddForm) "Cancel" else "Add New",
+                        text = stringResource(if (showAddForm) R.string.action_cancel else R.string.action_add_new),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,
@@ -271,7 +277,7 @@ fun CurrencySwitcherSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Add Custom Currency",
+                            text = stringResource(R.string.settings_add_custom_currency),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -282,7 +288,7 @@ fun CurrencySwitcherSheet(
                                     newCode = it.uppercase().filter { ch -> ch.isLetter() }.take(6)
                                     addError = null
                                 },
-                                label = { Text("Code *") },
+                                label = { Text(stringResource(R.string.settings_currency_code)) },
                                 placeholder = { Text("QAR") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -297,7 +303,7 @@ fun CurrencySwitcherSheet(
                                     newSymbol = it.take(8)
                                     addError = null
                                 },
-                                label = { Text("Symbol *") },
+                                label = { Text(stringResource(R.string.settings_currency_symbol)) },
                                 placeholder = { Text("QR") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
@@ -312,7 +318,7 @@ fun CurrencySwitcherSheet(
                                 newName = it.take(48)
                                 addError = null
                             },
-                            label = { Text("Currency Name *") },
+                            label = { Text(stringResource(R.string.settings_currency_name)) },
                             placeholder = { Text("Qatari Riyal") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -350,7 +356,7 @@ fun CurrencySwitcherSheet(
                             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Save & Activate Currency",
+                                text = stringResource(R.string.settings_save_currency),
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 softWrap = false,
@@ -364,7 +370,7 @@ fun CurrencySwitcherSheet(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search currency code or name...") },
+                placeholder = { Text(stringResource(R.string.settings_search_currency)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -453,7 +459,7 @@ fun CurrencySwitcherSheet(
                                             color = BlueprintHeroAccent.copy(alpha = 0.16f)
                                         ) {
                                             Text(
-                                                text = "Custom",
+                                                text = stringResource(R.string.settings_currency_custom),
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                                 color = BlueprintHeroAccent,
                                                 fontWeight = FontWeight.SemiBold,
@@ -522,12 +528,12 @@ fun MeasurementUnitSheet(
         ) {
             Column {
                 Text(
-                    text = "Default Measurement Unit",
+                    text = stringResource(R.string.settings_default_measurement_unit),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Used automatically across construction calculators",
+                    text = stringResource(R.string.settings_measurement_unit_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -620,16 +626,26 @@ fun AccountSettingsSheet(
     onSyncNow: () -> Unit,
     onOpenCurrencySheet: () -> Unit,
     onOpenMeasurementSheet: () -> Unit,
+    onOpenLanguageSettings: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
     onSaveProfile: (fullName: String, country: CountryCodeOption, phone: String, onDone: (String?) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selectedLanguageTag by AppLocaleManager.selectedTagFlow.collectAsStateWithLifecycle()
+    val activeLangOption = remember(selectedLanguageTag) { AppLocaleManager.activeLanguageOption(selectedLanguageTag) }
+    val activeLangPill = if (selectedLanguageTag.isBlank()) {
+        "🌐 ${stringResource(R.string.settings_language_system_default)}"
+    } else {
+        "${activeLangOption.flag} ${activeLangOption.nativeName}"
+    }
     var editName by remember(session) { mutableStateOf(session.fullName) }
     var editCountry by remember(session) { mutableStateOf(CountryCodeCatalog.findByIso(session.countryIso)) }
     var editPhone by remember(session) { mutableStateOf(session.phoneNumber) }
     var showCountryPicker by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    val profileUpdatedMsg = stringResource(R.string.settings_profile_updated)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -687,7 +703,10 @@ fun AccountSettingsSheet(
                         modifier = Modifier.padding(top = 4.dp)
                     ) {
                         Text(
-                            text = if (session.isGoogleAccount) "Google Account · Firebase Cloud Sync" else "Local Portal Account",
+                            text = stringResource(
+                                if (session.isGoogleAccount) R.string.settings_cloud_google_badge
+                                else R.string.settings_local_portal_badge
+                            ),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -734,25 +753,24 @@ fun AccountSettingsSheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (session.isGoogleAccount) {
-                                "Firebase Cloud + Device Storage"
-                            } else {
-                                "Saved on This Device Only"
-                            },
+                            text = stringResource(
+                                if (session.isGoogleAccount) R.string.settings_cloud_storage_title
+                                else R.string.settings_device_storage_title
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         val detailText = when {
                             !session.isGoogleAccount ->
-                                "Sign in with Google to back up projects, expenses, materials & labour to Firebase Cloud."
+                                stringResource(R.string.settings_cloud_sync_prompt)
                             syncStatus.state == CloudSyncState.SYNCING ->
-                                "Syncing projects, expenses, materials & labour..."
+                                stringResource(R.string.settings_cloud_syncing_detail)
                             syncStatus.state == CloudSyncState.ERROR ->
-                                syncStatus.errorMessage ?: "Sync paused — safely cached on device."
+                                syncStatus.errorMessage ?: stringResource(R.string.settings_cloud_paused_detail)
                             syncStatus.lastSyncedAtMillis != null ->
-                                "${syncStatus.summary.ifBlank { "Backed up to Firebase" }} · ${Formatters.formatDate(syncStatus.lastSyncedAtMillis)}"
+                                "${syncStatus.summary.ifBlank { stringResource(R.string.settings_cloud_storage_title) }} · ${Formatters.formatDate(syncStatus.lastSyncedAtMillis)}"
                             else ->
-                                "Projects, expenses, materials & labour auto-sync to Firebase."
+                                stringResource(R.string.settings_cloud_auto_detail)
                         }
                         Text(
                             text = detailText,
@@ -785,13 +803,16 @@ fun AccountSettingsSheet(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Filled.Sync,
-                                        contentDescription = "Sync Now",
+                                        contentDescription = stringResource(R.string.action_sync),
                                         tint = Color.White,
                                         modifier = Modifier.size(14.dp)
                                     )
                                 }
                                 Text(
-                                    text = if (syncStatus.state == CloudSyncState.SYNCING) "Syncing" else "Sync",
+                                    text = stringResource(
+                                        if (syncStatus.state == CloudSyncState.SYNCING) R.string.action_syncing
+                                        else R.string.action_sync
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -805,6 +826,71 @@ fun AccountSettingsSheet(
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+            // App Language Shortcut Row
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        onDismiss()
+                        onOpenLanguageSettings()
+                    }
+                    .testTag("settings_language_row"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_language),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_language_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = activeLangPill,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
 
             // Currency Shortcut Row
             Surface(
@@ -839,13 +925,13 @@ fun AccountSettingsSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Default Currency",
+                                text = stringResource(R.string.settings_currency),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Switch or add custom currencies",
+                                text = stringResource(R.string.settings_currency_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -904,13 +990,13 @@ fun AccountSettingsSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Default Measurement",
+                                text = stringResource(R.string.settings_measurement),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Feet, meters, cm, or inches for calculators",
+                                text = stringResource(R.string.settings_measurement_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -936,10 +1022,78 @@ fun AccountSettingsSheet(
                 }
             }
 
+            // Reminders & Notifications Shortcut Row
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        onDismiss()
+                        onOpenNotificationSettings()
+                    }
+                    .testTag("settings_notifications_row"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Notifications,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_notifications),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_notifications_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_configure),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
             // Theme Picker
+            val themeAutoLabel = stringResource(R.string.settings_theme_auto)
+            val themeLightLabel = stringResource(R.string.settings_theme_light)
+            val themeDarkLabel = stringResource(R.string.settings_theme_dark)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Appearance",
+                    text = stringResource(R.string.settings_appearance),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -948,9 +1102,9 @@ fun AccountSettingsSheet(
                     selectedItem = themeMode,
                     itemLabel = {
                         when (it) {
-                            ThemeMode.SYSTEM -> "Auto"
-                            ThemeMode.LIGHT -> "Light"
-                            ThemeMode.DARK -> "Dark"
+                            ThemeMode.SYSTEM -> themeAutoLabel
+                            ThemeMode.LIGHT -> themeLightLabel
+                            ThemeMode.DARK -> themeDarkLabel
                         }
                     },
                     onItemSelected = onSelectThemeMode
@@ -960,14 +1114,14 @@ fun AccountSettingsSheet(
             // Contact Phone & Name Update
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Contact Details",
+                    text = stringResource(R.string.settings_contact_details),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = editName,
                     onValueChange = { editName = it },
-                    label = { Text("Full Name") },
+                    label = { Text(stringResource(R.string.settings_full_name)) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1005,7 +1159,7 @@ fun AccountSettingsSheet(
                     OutlinedTextField(
                         value = editPhone,
                         onValueChange = { editPhone = it.filter { ch -> ch.isDigit() || ch == ' ' || ch == '-' }.take(18) },
-                        label = { Text("Mobile Number", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(stringResource(R.string.settings_mobile_number), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -1029,7 +1183,7 @@ fun AccountSettingsSheet(
                     Button(
                         onClick = {
                             onSaveProfile(editName, editCountry, editPhone) { err ->
-                                statusMessage = err ?: "Profile updated"
+                                statusMessage = err ?: profileUpdatedMsg
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
@@ -1039,7 +1193,7 @@ fun AccountSettingsSheet(
                             .heightIn(min = 48.dp)
                     ) {
                         Text(
-                            text = "Save Profile",
+                            text = stringResource(R.string.settings_save_profile),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -1062,7 +1216,7 @@ fun AccountSettingsSheet(
                         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "Sign Out",
+                            text = stringResource(R.string.action_sign_out),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,

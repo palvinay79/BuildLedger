@@ -215,6 +215,83 @@ function validCustomCurrency(code = 'QAR', overrides = {}) {
   };
 }
 
+function validReminder(syncId = 'rem-001', overrides = {}) {
+  const now = pastDate();
+  return {
+    syncId,
+    title: 'Order cement tomorrow at 10 AM',
+    description: 'Need 50 bags OPC 53 grade',
+    projectSyncId: 'proj-001',
+    projectName: 'Sunrise Villa',
+    scheduledAtMillis: 1767261600000,
+    repeatType: 'WEEKLY',
+    customRepeatDays: 1,
+    priority: 'HIGH',
+    enabled: true,
+    status: 'ACTIVE',
+    snoozedUntilMillis: 0,
+    lastTriggeredAtMillis: 0,
+    clientCreatedAt: 1735776000000,
+    clientUpdatedAt: 1735776000000,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validNotification(syncId = 'notif-001', overrides = {}) {
+  const now = pastDate();
+  return {
+    syncId,
+    dedupKey: 'STOCK|proj_1|mat_1|1',
+    title: 'Low Cement Stock',
+    description: 'Cement fell to 15 Bags (threshold 20 Bags).',
+    category: 'STOCK',
+    projectSyncId: 'proj-001',
+    projectName: 'Sunrise Villa',
+    relatedRecordId: '1',
+    destinationType: 'MATERIALS',
+    createdAtMillis: 1735776000000,
+    read: false,
+    deleted: false,
+    clientUpdatedAt: 1735776000000,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validNotificationSettings(overrides = {}) {
+  const now = pastDate();
+  return {
+    masterEnabled: true,
+    paymentRemindersEnabled: true,
+    labourRemindersEnabled: true,
+    materialStockAlertsEnabled: true,
+    budgetAlertsEnabled: true,
+    projectDeadlineRemindersEnabled: true,
+    customRemindersEnabled: true,
+    defaultReminderHour: 9,
+    defaultReminderMinute: 0,
+    daysBeforePaymentDue: 3,
+    daysBeforeProjectDeadline: 7,
+    budgetThreshold1: 75,
+    budgetThreshold2: 90,
+    budgetThreshold3: 100,
+    quietHoursEnabled: true,
+    quietStartHour: 22,
+    quietStartMinute: 0,
+    quietEndHour: 7,
+    quietEndMinute: 0,
+    soundEnabled: true,
+    vibrationEnabled: true,
+    clientUpdatedAt: 1735776000000,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
 describe('BuildLedger Firestore Security Rules', () => {
   let testEnv;
 
@@ -377,5 +454,76 @@ describe('BuildLedger Firestore Security Rules', () => {
     await assertFails(userDoc.collection('projects').doc('proj-big').set(validProject('proj-big', { name: 'X'.repeat(151) })));
     // Catch-all unknown collection
     await assertFails(aliceDb.collection('secrets').doc('doc1').set({ data: 'nope' }));
+  });
+
+  it('allows owner CRUD on reminders, notifications, and notification_settings while isolating other users', async () => {
+    const aliceDb = testEnv.authenticatedContext('alice').firestore();
+    const bobDb = testEnv.authenticatedContext('bob').firestore();
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    const aliceRoot = aliceDb.collection('users').doc('alice');
+
+    // Empty lists succeed for owner
+    await assertSucceeds(aliceRoot.collection('reminders').get());
+    await assertSucceeds(aliceRoot.collection('notifications').get());
+    await assertSucceeds(aliceRoot.collection('notification_settings').get());
+
+    // Owner creates and updates reminder
+    const remRef = aliceRoot.collection('reminders').doc('rem-001');
+    await assertSucceeds(remRef.set(validReminder('rem-001')));
+    await assertSucceeds(remRef.update({
+      status: 'COMPLETED',
+      enabled: false,
+      clientUpdatedAt: 1735900000000,
+      updatedAt: pastDate(1000),
+    }));
+
+    // Owner creates and updates notification
+    const notifRef = aliceRoot.collection('notifications').doc('notif-001');
+    await assertSucceeds(notifRef.set(validNotification('notif-001')));
+    await assertSucceeds(notifRef.update({
+      read: true,
+      clientUpdatedAt: 1735900000000,
+      updatedAt: pastDate(1000),
+    }));
+
+    // Owner creates and updates notification settings (docId = default)
+    const settingsRef = aliceRoot.collection('notification_settings').doc('default');
+    await assertSucceeds(settingsRef.set(validNotificationSettings()));
+    await assertSucceeds(settingsRef.update({
+      budgetThreshold1: 70,
+      quietHoursEnabled: false,
+      clientUpdatedAt: 1735900000000,
+      updatedAt: pastDate(1000),
+    }));
+
+    // Invalid doc ID for notification settings must fail
+    await assertFails(
+      aliceRoot.collection('notification_settings').doc('custom').set(validNotificationSettings())
+    );
+    // Invalid reminder priority / notification category / out-of-bounds threshold must fail
+    await assertFails(
+      aliceRoot.collection('reminders').doc('rem-bad').set(validReminder('rem-bad', { priority: 'URGENT' }))
+    );
+    await assertFails(
+      aliceRoot.collection('notifications').doc('notif-bad').set(validNotification('notif-bad', { category: 'PROMO' }))
+    );
+    await assertFails(
+      settingsRef.update({ budgetThreshold3: 500, updatedAt: pastDate(500) })
+    );
+
+    // Cross-user and unauthenticated access denied
+    const aliceAsBob = bobDb.collection('users').doc('alice');
+    await assertFails(aliceAsBob.collection('reminders').get());
+    await assertFails(aliceAsBob.collection('reminders').doc('rem-001').get());
+    await assertFails(aliceAsBob.collection('reminders').doc('rem-001').delete());
+    await assertFails(aliceAsBob.collection('notifications').get());
+    await assertFails(aliceAsBob.collection('notifications').doc('notif-001').update({ read: true, updatedAt: pastDate(500) }));
+    await assertFails(aliceAsBob.collection('notification_settings').doc('default').get());
+    await assertFails(anonDb.collection('users').doc('alice').collection('reminders').get());
+
+    // Owner cleanup deletes succeed
+    await assertSucceeds(remRef.delete());
+    await assertSucceeds(notifRef.delete());
+    await assertSucceeds(settingsRef.delete());
   });
 });

@@ -305,6 +305,118 @@ service cloud.firestore {
         && isValidTimestamp(data.updatedAt);
     }
 
+    // --- 11. Custom Reminders ---
+    function isValidReminder(data) {
+      return data.keys().hasAll([
+          'syncId', 'title', 'description', 'projectSyncId', 'projectName',
+          'scheduledAtMillis', 'repeatType', 'customRepeatDays', 'priority',
+          'enabled', 'status', 'snoozedUntilMillis', 'lastTriggeredAtMillis',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'syncId', 'title', 'description', 'projectSyncId', 'projectName',
+          'scheduledAtMillis', 'repeatType', 'customRepeatDays', 'priority',
+          'enabled', 'status', 'snoozedUntilMillis', 'lastTriggeredAtMillis',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.syncId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.description is string && data.description.size() <= 1000
+        && data.projectSyncId is string && data.projectSyncId.size() <= 128
+        && data.projectName is string && data.projectName.size() <= 150
+        && data.scheduledAtMillis is int && data.scheduledAtMillis >= 0
+        && data.repeatType in ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'CUSTOM_DAYS']
+        && data.customRepeatDays is int && data.customRepeatDays >= 1 && data.customRepeatDays <= 365
+        && data.priority in ['LOW', 'MEDIUM', 'HIGH']
+        && data.enabled is bool
+        && data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED']
+        && data.snoozedUntilMillis is int && data.snoozedUntilMillis >= 0
+        && data.lastTriggeredAtMillis is int && data.lastTriggeredAtMillis >= 0
+        && data.clientCreatedAt is int
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 12. Notification History ---
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'syncId', 'dedupKey', 'title', 'description', 'category',
+          'projectSyncId', 'projectName', 'relatedRecordId', 'destinationType',
+          'createdAtMillis', 'read', 'deleted', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'syncId', 'dedupKey', 'title', 'description', 'category',
+          'projectSyncId', 'projectName', 'relatedRecordId', 'destinationType',
+          'createdAtMillis', 'read', 'deleted', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.syncId)
+        && data.dedupKey is string && data.dedupKey.size() <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 1000
+        && data.category in ['PAYMENT', 'LABOUR', 'STOCK', 'BUDGET', 'DEADLINE', 'CUSTOM']
+        && data.projectSyncId is string && data.projectSyncId.size() <= 128
+        && data.projectName is string && data.projectName.size() <= 150
+        && data.relatedRecordId is string && data.relatedRecordId.size() <= 128
+        && data.destinationType in ['PROJECT', 'EXPENSE', 'MATERIALS', 'LABOUR', 'REMINDER', 'DASHBOARD']
+        && data.createdAtMillis is int && data.createdAtMillis >= 0
+        && data.read is bool
+        && data.deleted is bool
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 13. Notification Settings ---
+    function isValidNotificationSettings(data) {
+      return data.keys().hasAll([
+          'masterEnabled', 'paymentRemindersEnabled', 'labourRemindersEnabled',
+          'materialStockAlertsEnabled', 'budgetAlertsEnabled',
+          'projectDeadlineRemindersEnabled', 'customRemindersEnabled',
+          'defaultReminderHour', 'defaultReminderMinute',
+          'daysBeforePaymentDue', 'daysBeforeProjectDeadline',
+          'budgetThreshold1', 'budgetThreshold2', 'budgetThreshold3',
+          'quietHoursEnabled', 'quietStartHour', 'quietStartMinute',
+          'quietEndHour', 'quietEndMinute', 'soundEnabled', 'vibrationEnabled',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'masterEnabled', 'paymentRemindersEnabled', 'labourRemindersEnabled',
+          'materialStockAlertsEnabled', 'budgetAlertsEnabled',
+          'projectDeadlineRemindersEnabled', 'customRemindersEnabled',
+          'defaultReminderHour', 'defaultReminderMinute',
+          'daysBeforePaymentDue', 'daysBeforeProjectDeadline',
+          'budgetThreshold1', 'budgetThreshold2', 'budgetThreshold3',
+          'quietHoursEnabled', 'quietStartHour', 'quietStartMinute',
+          'quietEndHour', 'quietEndMinute', 'soundEnabled', 'vibrationEnabled',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.masterEnabled is bool
+        && data.paymentRemindersEnabled is bool
+        && data.labourRemindersEnabled is bool
+        && data.materialStockAlertsEnabled is bool
+        && data.budgetAlertsEnabled is bool
+        && data.projectDeadlineRemindersEnabled is bool
+        && data.customRemindersEnabled is bool
+        && data.defaultReminderHour is int && data.defaultReminderHour >= 0 && data.defaultReminderHour <= 23
+        && data.defaultReminderMinute is int && data.defaultReminderMinute >= 0 && data.defaultReminderMinute <= 59
+        && data.daysBeforePaymentDue is int && data.daysBeforePaymentDue >= 0 && data.daysBeforePaymentDue <= 60
+        && data.daysBeforeProjectDeadline is int && data.daysBeforeProjectDeadline >= 0 && data.daysBeforeProjectDeadline <= 90
+        && data.budgetThreshold1 is int && data.budgetThreshold1 >= 1 && data.budgetThreshold1 <= 200
+        && data.budgetThreshold2 is int && data.budgetThreshold2 >= 1 && data.budgetThreshold2 <= 200
+        && data.budgetThreshold3 is int && data.budgetThreshold3 >= 1 && data.budgetThreshold3 <= 200
+        && data.quietHoursEnabled is bool
+        && data.quietStartHour is int && data.quietStartHour >= 0 && data.quietStartHour <= 23
+        && data.quietStartMinute is int && data.quietStartMinute >= 0 && data.quietStartMinute <= 59
+        && data.quietEndHour is int && data.quietEndHour >= 0 && data.quietEndHour <= 23
+        && data.quietEndMinute is int && data.quietEndMinute >= 0 && data.quietEndMinute <= 59
+        && data.soundEnabled is bool
+        && data.vibrationEnabled is bool
+        && data.clientUpdatedAt is int
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
     // =========================================================================
     // User-scoped document and subcollections (strictly isolated to isOwner)
     // =========================================================================
@@ -508,6 +620,71 @@ service cloud.firestore {
             'symbol', 'name', 'clientCreatedAt', 'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(currencyCode);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(reminderId)
+          && incoming().syncId == reminderId
+          && isValidReminder(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(reminderId)
+          && isValidReminder(incoming())
+          && incoming().syncId == existing().syncId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'projectSyncId', 'projectName',
+            'scheduledAtMillis', 'repeatType', 'customRepeatDays', 'priority',
+            'enabled', 'status', 'snoozedUntilMillis', 'lastTriggeredAtMillis',
+            'clientCreatedAt', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(notificationId)
+          && incoming().syncId == notificationId
+          && isValidNotification(incoming());
+        allow update: if isOwner(userId)
+          && isValidId(notificationId)
+          && isValidNotification(incoming())
+          && incoming().syncId == existing().syncId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dedupKey', 'title', 'description', 'category',
+            'projectSyncId', 'projectName', 'relatedRecordId', 'destinationType',
+            'createdAtMillis', 'read', 'deleted', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+
+      match /notification_settings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'default';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && settingId == 'default'
+          && isValidNotificationSettings(incoming());
+        allow update: if isOwner(userId)
+          && settingId == 'default'
+          && isValidNotificationSettings(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'masterEnabled', 'paymentRemindersEnabled', 'labourRemindersEnabled',
+            'materialStockAlertsEnabled', 'budgetAlertsEnabled',
+            'projectDeadlineRemindersEnabled', 'customRemindersEnabled',
+            'defaultReminderHour', 'defaultReminderMinute',
+            'daysBeforePaymentDue', 'daysBeforeProjectDeadline',
+            'budgetThreshold1', 'budgetThreshold2', 'budgetThreshold3',
+            'quietHoursEnabled', 'quietStartHour', 'quietStartMinute',
+            'quietEndHour', 'quietEndMinute', 'soundEnabled', 'vibrationEnabled',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && settingId == 'default';
       }
     }
   }

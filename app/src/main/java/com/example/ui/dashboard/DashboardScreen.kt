@@ -26,19 +26,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBusiness
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Foundation
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -60,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,16 +81,11 @@ import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.NumericDisplayStyle
 import com.example.ui.theme.NumericMediumStyle
 import com.example.ui.theme.NumericSmallStyle
-import com.example.ui.theme.ThemeMode
 
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
     session: AuthSession,
-    activeCurrencyCode: String,
-    themeMode: ThemeMode,
-    onCycleThemeMode: () -> Unit,
-    onOpenCurrencySheet: () -> Unit,
     onOpenAccountSettings: () -> Unit,
     onCreateProject: () -> Unit,
     onAddExpense: (Long?) -> Unit,
@@ -100,7 +93,9 @@ fun DashboardScreen(
     onOpenExpenses: () -> Unit,
     onOpenCalculators: () -> Unit,
     onOpenReports: () -> Unit,
-    onOpenExpenseDetail: (Long) -> Unit
+    onOpenExpenseDetail: (Long) -> Unit,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
@@ -118,7 +113,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Sleek Editorial Top Header with Currency Switcher + Account Avatar
+            // Sleek Editorial Top Header with Notifications + Account Avatar
             item {
                 Row(
                     modifier = Modifier
@@ -148,7 +143,7 @@ fun DashboardScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "BuildLedger: Construction",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
@@ -157,9 +152,9 @@ fun DashboardScreen(
                             )
                             Text(
                                 text = if (state.activeProjectsCount > 0) {
-                                    "Hi $firstName · ${state.activeProjectsCount} active site${if (state.activeProjectsCount == 1) "" else "s"}"
+                                    stringResource(R.string.dashboard_greeting, firstName, state.activeProjectsCount)
                                 } else {
-                                    "Build Smarter. Track Every Expense."
+                                    stringResource(R.string.app_tagline)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -173,70 +168,54 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Top-bar Global Currency Switcher Pill
-                        Surface(
+                        // Notification Center Bell with Unread Badge
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onOpenCurrencySheet)
-                                .testTag("top_currency_switcher_button"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                            shadowElevation = 1.dp
+                                .size(38.dp)
+                                .testTag("dashboard_notifications_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            Surface(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .align(Alignment.Center)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenNotifications),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                                shadowElevation = 1.dp
                             ) {
-                                Text(
-                                    text = Formatters.symbolFor(activeCurrencyCode).trim(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Text(
-                                    text = activeCurrencyCode,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.KeyboardArrowDown,
-                                    contentDescription = "Change currency",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Notifications,
+                                        contentDescription = stringResource(R.string.nav_notifications),
+                                        tint = if (unreadNotificationCount > 0) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
-                        }
-
-                        // Compact Theme Quick Toggle
-                        Surface(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onCycleThemeMode)
-                                .testTag("theme_toggle_button"),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                            shadowElevation = 1.dp
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = when (themeMode) {
-                                        ThemeMode.LIGHT -> Icons.Filled.LightMode
-                                        ThemeMode.DARK -> Icons.Filled.DarkMode
-                                        ThemeMode.SYSTEM -> Icons.Filled.SettingsBrightness
-                                    },
-                                    contentDescription = "Switch theme (${themeMode.name})",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(17.dp)
-                                )
+                            if (unreadNotificationCount > 0) {
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .testTag("dashboard_unread_badge"),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.error
+                                ) {
+                                    Text(
+                                        text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -267,13 +246,15 @@ fun DashboardScreen(
             // Modern Project Scope Pill Filter
             if (state.projects.isNotEmpty()) {
                 item {
+                    val allActiveLabel = stringResource(R.string.dashboard_all_active, state.activeProjectsCount)
+                    val archivedSuffix = stringResource(R.string.projects_filter_archived)
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         item {
                             ModernPillChip(
-                                label = "All Active (${state.activeProjectsCount})",
+                                label = allActiveLabel,
                                 selected = state.selectedProjectId == null,
                                 onClick = { viewModel.selectProject(null) },
                                 modifier = Modifier.testTag("dashboard_filter_all")
@@ -281,7 +262,7 @@ fun DashboardScreen(
                         }
                         items(state.projects, key = { it.id }) { project ->
                             ModernPillChip(
-                                label = if (project.isArchived) "${project.name} · Archived" else project.name,
+                                label = if (project.isArchived) "${project.name} · $archivedSuffix" else project.name,
                                 selected = state.selectedProjectId == project.id,
                                 onClick = { viewModel.selectProject(project.id) }
                             )
@@ -316,9 +297,9 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TelemetryColumn(
-                            label = "Projects",
+                            label = stringResource(R.string.nav_projects),
                             value = "${state.totalProjectsCount}",
-                            caption = "${state.activeProjectsCount} active",
+                            caption = stringResource(R.string.dashboard_active_count, state.activeProjectsCount),
                             modifier = Modifier
                                 .weight(0.8f)
                                 .clickable(onClick = onOpenProjects)
@@ -328,9 +309,9 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                         )
                         TelemetryColumn(
-                            label = "Total Budget",
+                            label = stringResource(R.string.dashboard_total_budget),
                             value = Formatters.formatCompactCurrency(state.totalBudget, currency),
-                            caption = if (state.hasMixedCurrencies) "Mixed" else currency,
+                            caption = if (state.hasMixedCurrencies) stringResource(R.string.dashboard_mixed_currency) else currency,
                             modifier = Modifier.weight(1.1f)
                         )
                         VerticalDivider(
@@ -338,9 +319,17 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                         )
                         TelemetryColumn(
-                            label = if (state.remainingBudget >= 0) "Remaining" else "Over Budget",
+                            label = if (state.remainingBudget >= 0) {
+                                stringResource(R.string.dashboard_remaining)
+                            } else {
+                                stringResource(R.string.dashboard_over_budget)
+                            },
                             value = Formatters.formatCompactCurrency(state.remainingBudget, currency),
-                            caption = if (state.isOverBudget) "Alert" else "Available",
+                            caption = if (state.isOverBudget) {
+                                stringResource(R.string.dashboard_alert)
+                            } else {
+                                stringResource(R.string.dashboard_available)
+                            },
                             valueColor = if (state.isOverBudget) semantic.unpaid else semantic.paid,
                             modifier = Modifier.weight(1.1f)
                         )
@@ -359,18 +348,22 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CashflowBentoCard(
-                        title = "Paid Expenses",
+                        title = stringResource(R.string.dashboard_paid_expenses),
                         amount = Formatters.formatCompactCurrency(state.paidExpenses, state.currencyCode),
-                        badgeText = "$paidShare% settled",
+                        badgeText = stringResource(R.string.dashboard_settled_pct, paidShare),
                         accentColor = semantic.paid,
                         badgeBg = semantic.paidContainer.copy(alpha = 0.65f),
                         icon = Icons.Filled.CheckCircle,
                         modifier = Modifier.weight(1f)
                     )
                     CashflowBentoCard(
-                        title = "Unpaid Balance",
+                        title = stringResource(R.string.dashboard_unpaid_expenses),
                         amount = Formatters.formatCompactCurrency(state.unpaidExpenses, state.currencyCode),
-                        badgeText = if (state.unpaidExpenses > 0.0) "Pending" else "All clear",
+                        badgeText = if (state.unpaidExpenses > 0.0) {
+                            stringResource(R.string.dashboard_pending)
+                        } else {
+                            stringResource(R.string.dashboard_all_clear)
+                        },
                         accentColor = if (state.unpaidExpenses > 0.0) semantic.unpaid else semantic.paid,
                         badgeBg = if (state.unpaidExpenses > 0.0) {
                             semantic.unpaidContainer.copy(alpha = 0.65f)
@@ -390,28 +383,28 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickStudioTile(
-                        label = "Expense",
+                        label = stringResource(R.string.dashboard_quick_expense),
                         icon = Icons.Filled.Add,
                         accent = MaterialTheme.colorScheme.primary,
                         onClick = { onAddExpense(state.selectedProjectId) },
                         modifier = Modifier.weight(1f)
                     )
                     QuickStudioTile(
-                        label = "Project",
+                        label = stringResource(R.string.dashboard_quick_project),
                         icon = Icons.Filled.AddBusiness,
                         accent = MaterialTheme.colorScheme.secondary,
                         onClick = onCreateProject,
                         modifier = Modifier.weight(1f)
                     )
                     QuickStudioTile(
-                        label = "Calculators",
+                        label = stringResource(R.string.nav_calculators),
                         icon = Icons.Filled.Calculate,
                         accent = MaterialTheme.colorScheme.tertiary,
                         onClick = onOpenCalculators,
                         modifier = Modifier.weight(1f)
                     )
                     QuickStudioTile(
-                        label = "PDF Report",
+                        label = stringResource(R.string.action_pdf_report),
                         icon = Icons.Filled.Assessment,
                         accent = Color(0xFF7C3AED),
                         onClick = onOpenReports,
@@ -424,9 +417,9 @@ fun DashboardScreen(
             if (state.projects.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        title = "Start Your First Construction Project",
-                        body = "Set up a house, shop, office, or renovation project with an estimated budget, then log materials, labour, and export PDF reports.",
-                        actionLabel = "Create Project",
+                        title = stringResource(R.string.empty_projects_title),
+                        body = stringResource(R.string.empty_projects_body),
+                        actionLabel = stringResource(R.string.action_create_project),
                         actionTestTag = "empty_create_project_button",
                         onAction = onCreateProject
                     )
@@ -468,8 +461,8 @@ fun DashboardScreen(
             // Recent Transactions Grouped Modern Ledger Card
             item {
                 SectionHeader(
-                    title = "Recent Activity",
-                    actionLabel = if (state.recentTransactions.isNotEmpty()) "See All" else null,
+                    title = stringResource(R.string.dashboard_recent_activity),
+                    actionLabel = if (state.recentTransactions.isNotEmpty()) stringResource(R.string.action_see_all) else null,
                     onActionClick = onOpenExpenses
                 )
             }
@@ -505,12 +498,12 @@ fun DashboardScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "No transactions yet",
+                                    text = stringResource(R.string.dashboard_no_transactions),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Tap Add Expense to record materials, labour, or supplier bills.",
+                                    text = stringResource(R.string.dashboard_no_transactions_body),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -546,7 +539,7 @@ private fun ExecutiveHeroCard(
 ) {
     val activeScopeName = state.selectedProjectId?.let { id ->
         state.projects.firstOrNull { it.id == id }?.name
-    } ?: "Portfolio Expenditure"
+    } ?: stringResource(R.string.dashboard_portfolio_expenditure)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -614,7 +607,10 @@ private fun ExecutiveHeroCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "of ${Formatters.formatCompactCurrency(state.totalBudget, state.currencyCode)} estimated budget",
+                            text = stringResource(
+                                R.string.dashboard_of_budget,
+                                Formatters.formatCompactCurrency(state.totalBudget, state.currencyCode)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f)
                         )
@@ -654,7 +650,7 @@ private fun ExecutiveHeroCard(
                                 color = Color.White
                             )
                             Text(
-                                text = "used",
+                                text = stringResource(R.string.dashboard_used),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                 color = Color.White.copy(alpha = 0.65f)
                             )
@@ -687,7 +683,7 @@ private fun ExecutiveHeroCard(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "Add Expense",
+                            text = stringResource(R.string.action_add_expense),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -721,7 +717,7 @@ private fun ExecutiveHeroCard(
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = "New Project",
+                                text = stringResource(R.string.action_new_project),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -961,7 +957,7 @@ private fun RecentLedgerRow(
         }
 
         Icon(
-            imageVector = Icons.Filled.ChevronRight,
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             modifier = Modifier.size(18.dp)

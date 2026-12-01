@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.example.data.auth.OperationType
 import com.example.data.auth.handleFirestoreError
+import com.example.data.local.AppNotificationEntity
 import com.example.data.local.AttendanceStatus
 import com.example.data.local.BuildLedgerDatabase
 import com.example.data.local.CategoryEntity
@@ -14,15 +15,23 @@ import com.example.data.local.ExpenseWithDetails
 import com.example.data.local.MaterialItemEntity
 import com.example.data.local.MaterialTransactionEntity
 import com.example.data.local.MaterialTxType
+import com.example.data.local.NotificationCategory
+import com.example.data.local.NotificationDestinationType
 import com.example.data.local.PayType
 import com.example.data.local.PaymentStatus
 import com.example.data.local.ProjectEntity
+import com.example.data.local.ReminderEntity
+import com.example.data.local.ReminderPriority
+import com.example.data.local.ReminderRepeat
+import com.example.data.local.ReminderStatus
 import com.example.data.local.SyncStatus
 import com.example.data.local.WorkerAttendanceEntity
 import com.example.data.local.WorkerEntity
 import com.example.data.local.WorkerPaymentEntity
 import com.example.data.local.WorkerPaymentType
 import com.example.data.local.WorkerRoleType
+import com.example.data.repository.NotificationSettings
+import com.example.data.repository.NotificationSettingsRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
@@ -43,7 +52,8 @@ import java.util.Locale
 
 class FirestoreCloudSyncEngine(
     context: Context,
-    private val database: BuildLedgerDatabase
+    private val database: BuildLedgerDatabase,
+    private val notificationSettingsRepository: NotificationSettingsRepository
 ) : CloudSyncEngine {
 
     private val appContext = context.applicationContext
@@ -59,12 +69,21 @@ class FirestoreCloudSyncEngine(
     private val customCurrencyDao = database.customCurrencyDao()
     private val materialDao = database.materialInventoryDao()
     private val labourDao = database.labourDao()
+    private val notificationDao = database.notificationDao()
+    private val reminderDao = database.reminderDao()
+
+    @Volatile
+    private var onSyncCompletedListener: (suspend (String) -> Unit)? = null
 
     private val _status = MutableStateFlow(CloudSyncStatus())
     override val status: StateFlow<CloudSyncStatus> = _status.asStateFlow()
 
     override val isEnabled: Boolean
         get() = Firebase.auth.currentUser != null
+
+    override fun setOnSyncCompletedListener(listener: (suspend (String) -> Unit)?) {
+        onSyncCompletedListener = listener
+    }
 
     override fun updateAccountMode(isGoogleAccount: Boolean) {
         if (!isGoogleAccount) {
@@ -95,6 +114,7 @@ class FirestoreCloudSyncEngine(
         return@withLock try {
             val pulled = pullAllForUser(uid)
             val pushed = pushAllForUser(uid)
+            runCatching { onSyncCompletedListener?.invoke(uid) }
             val summary = buildSummary(pulled, pushed)
             _status.value = CloudSyncStatus(
                 state = CloudSyncState.SYNCED,
@@ -421,6 +441,79 @@ class FirestoreCloudSyncEngine(
             }.onFailure { err ->
                 if (err is CancellationException) throw err
                 handleFirestoreError(err, OperationType.DELETE, "users/$uid/worker_payments/$cleanDocId")
+            }
+        }
+    }
+
+    override fun scheduleReminderUpsert(reminderSyncId: String) {
+        val uid = currentUid() ?: return
+        syncScope.launch {
+            runCatching {
+                val reminder = reminderDao.getBySyncId(reminderSyncId) ?: return@launch
+                if (reminder.userId != uid) return@launch
+                pushReminderDoc(uid, reminder)
+                markSyncedNow()
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(err, OperationType.WRITE, "users/$uid/reminders")
+            }
+        }
+    }
+
+    override fun scheduleReminderDelete(reminderSyncId: String) {
+        val uid = currentUid() ?: return
+        val docId = sanitizeId(reminderSyncId)
+        syncScope.launch {
+            runCatching {
+                userRoot(uid).collection("reminders").document(docId).delete().await()
+                markSyncedNow()
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(err, OperationType.DELETE, "users/$uid/reminders/$docId")
+            }
+        }
+    }
+
+    override fun scheduleNotificationUpsert(notificationSyncId: String) {
+        val uid = currentUid() ?: return
+        syncScope.launch {
+            runCatching {
+                val notif = notificationDao.getBySyncId(notificationSyncId) ?: return@launch
+                if (notif.userId != uid) return@launch
+                pushNotificationDoc(uid, notif)
+                markSyncedNow()
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(err, OperationType.WRITE, "users/$uid/notifications")
+            }
+        }
+    }
+
+    override fun scheduleNotificationDelete(notificationSyncId: String) {
+        val uid = currentUid() ?: return
+        val docId = sanitizeId(notificationSyncId)
+        syncScope.launch {
+            runCatching {
+                userRoot(uid).collection("notifications").document(docId).delete().await()
+                markSyncedNow()
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(err, OperationType.DELETE, "users/$uid/notifications/$docId")
+            }
+        }
+    }
+
+    override fun scheduleNotificationSettingsUpsert(userId: String) {
+        val uid = currentUid() ?: return
+        if (uid != userId) return
+        syncScope.launch {
+            runCatching {
+                val settings = notificationSettingsRepository.getSettings(uid)
+                pushNotificationSettingsDoc(uid, settings)
+                markSyncedNow()
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(err, OperationType.WRITE, "users/$uid/notification_settings/default")
             }
         }
     }
@@ -833,6 +926,134 @@ class FirestoreCloudSyncEngine(
             mergedCount++
         }
 
+        // 10. Custom Reminders (user-scoped)
+        val remSnap = root.collection("reminders").get().await()
+        for (doc in remSnap.documents) {
+            val data = doc.data ?: continue
+            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+            val remoteUpdated = (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
+            val existing = reminderDao.getBySyncId(syncId)
+            val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty()).takeIf {
+                (data["projectSyncId"] as? String).orEmpty().isNotBlank()
+            }.orEmpty()
+            val localProjectId = if (projSyncId.isNotBlank()) projectSyncToLocalId[projSyncId] else null
+
+            val rawRepeat = (data["repeatType"] as? String).orEmpty()
+            val safeRepeat = if (rawRepeat in ReminderRepeat.all) rawRepeat else ReminderRepeat.NONE
+            val rawPriority = (data["priority"] as? String).orEmpty()
+            val safePriority = if (rawPriority in ReminderPriority.all) rawPriority else ReminderPriority.MEDIUM
+            val rawStatus = (data["status"] as? String).orEmpty()
+            val safeStatus = if (rawStatus in ReminderStatus.all) rawStatus else ReminderStatus.ACTIVE
+            val snoozedRaw = (data["snoozedUntilMillis"] as? Number)?.toLong() ?: 0L
+            val lastTrigRaw = (data["lastTriggeredAtMillis"] as? Number)?.toLong() ?: 0L
+
+            val entity = ReminderEntity(
+                id = existing?.id ?: 0L,
+                syncId = syncId,
+                userId = uid,
+                title = (data["title"] as? String)?.ifBlank { "Reminder" } ?: "Reminder",
+                description = (data["description"] as? String).orEmpty(),
+                projectId = localProjectId,
+                projectSyncId = projSyncId,
+                projectName = (data["projectName"] as? String).orEmpty(),
+                scheduledAtMillis = (data["scheduledAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                repeatType = safeRepeat,
+                customRepeatDays = ((data["customRepeatDays"] as? Number)?.toInt() ?: 1).coerceIn(1, 365),
+                priority = safePriority,
+                isEnabled = (data["enabled"] as? Boolean) ?: true,
+                status = safeStatus,
+                snoozedUntilMillis = snoozedRaw.takeIf { it > 0L },
+                lastTriggeredAtMillis = lastTrigRaw.takeIf { it > 0L },
+                createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                updatedAt = if (remoteUpdated > 0L) remoteUpdated else System.currentTimeMillis()
+            )
+            if (existing == null) {
+                reminderDao.insert(entity)
+                mergedCount++
+            } else if (remoteUpdated >= existing.updatedAt) {
+                reminderDao.update(entity)
+            }
+        }
+
+        // 11. Notification History (user-scoped, deduplicated by syncId)
+        val notifSnap = root.collection("notifications").get().await()
+        for (doc in notifSnap.documents) {
+            val data = doc.data ?: continue
+            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+            val remoteUpdated = (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
+            val existing = notificationDao.getBySyncId(syncId)
+            val projSyncId = (data["projectSyncId"] as? String).orEmpty().let { raw ->
+                if (raw.isBlank()) "" else sanitizeId(raw)
+            }
+            val localProjectId = if (projSyncId.isNotBlank()) projectSyncToLocalId[projSyncId] else null
+            val rawCat = (data["category"] as? String).orEmpty()
+            val safeCat = if (rawCat in NotificationCategory.all) rawCat else NotificationCategory.CUSTOM
+            val rawDest = (data["destinationType"] as? String).orEmpty()
+            val safeDest = if (rawDest in NotificationDestinationType.all) rawDest else NotificationDestinationType.DASHBOARD
+
+            val entity = AppNotificationEntity(
+                id = existing?.id ?: 0L,
+                syncId = syncId,
+                userId = uid,
+                dedupKey = (data["dedupKey"] as? String).orEmpty(),
+                title = (data["title"] as? String)?.ifBlank { "Notification" } ?: "Notification",
+                description = (data["description"] as? String).orEmpty(),
+                category = safeCat,
+                projectId = localProjectId,
+                projectSyncId = projSyncId,
+                projectName = (data["projectName"] as? String).orEmpty(),
+                relatedRecordId = (data["relatedRecordId"] as? String).orEmpty(),
+                destinationType = safeDest,
+                createdAtMillis = (data["createdAtMillis"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                isRead = (data["read"] as? Boolean) ?: false,
+                isDeleted = (data["deleted"] as? Boolean) ?: false,
+                updatedAt = if (remoteUpdated > 0L) remoteUpdated else System.currentTimeMillis()
+            )
+            if (existing == null) {
+                notificationDao.insert(entity)
+                mergedCount++
+            } else if (remoteUpdated >= existing.updatedAt) {
+                notificationDao.update(entity)
+            }
+        }
+
+        // 12. Notification Settings
+        val settingsDoc = root.collection("notification_settings").document("default").get().await()
+        val settingsData = settingsDoc.data
+        if (settingsData != null) {
+            val localSettings = notificationSettingsRepository.getSettings(uid)
+            val remoteUpdated = (settingsData["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
+            if (remoteUpdated >= localSettings.updatedAt) {
+                notificationSettingsRepository.saveSettings(
+                    uid,
+                    NotificationSettings(
+                        masterEnabled = (settingsData["masterEnabled"] as? Boolean) ?: true,
+                        paymentRemindersEnabled = (settingsData["paymentRemindersEnabled"] as? Boolean) ?: true,
+                        labourRemindersEnabled = (settingsData["labourRemindersEnabled"] as? Boolean) ?: true,
+                        materialStockAlertsEnabled = (settingsData["materialStockAlertsEnabled"] as? Boolean) ?: true,
+                        budgetAlertsEnabled = (settingsData["budgetAlertsEnabled"] as? Boolean) ?: true,
+                        projectDeadlineRemindersEnabled = (settingsData["projectDeadlineRemindersEnabled"] as? Boolean) ?: true,
+                        customRemindersEnabled = (settingsData["customRemindersEnabled"] as? Boolean) ?: true,
+                        defaultReminderHour = (settingsData["defaultReminderHour"] as? Number)?.toInt() ?: 9,
+                        defaultReminderMinute = (settingsData["defaultReminderMinute"] as? Number)?.toInt() ?: 0,
+                        daysBeforePaymentDue = (settingsData["daysBeforePaymentDue"] as? Number)?.toInt() ?: 3,
+                        daysBeforeProjectDeadline = (settingsData["daysBeforeProjectDeadline"] as? Number)?.toInt() ?: 7,
+                        budgetThreshold1 = (settingsData["budgetThreshold1"] as? Number)?.toInt() ?: 75,
+                        budgetThreshold2 = (settingsData["budgetThreshold2"] as? Number)?.toInt() ?: 90,
+                        budgetThreshold3 = (settingsData["budgetThreshold3"] as? Number)?.toInt() ?: 100,
+                        quietHoursEnabled = (settingsData["quietHoursEnabled"] as? Boolean) ?: false,
+                        quietStartHour = (settingsData["quietStartHour"] as? Number)?.toInt() ?: 22,
+                        quietStartMinute = (settingsData["quietStartMinute"] as? Number)?.toInt() ?: 0,
+                        quietEndHour = (settingsData["quietEndHour"] as? Number)?.toInt() ?: 7,
+                        quietEndMinute = (settingsData["quietEndMinute"] as? Number)?.toInt() ?: 0,
+                        soundEnabled = (settingsData["soundEnabled"] as? Boolean) ?: true,
+                        vibrationEnabled = (settingsData["vibrationEnabled"] as? Boolean) ?: true,
+                        updatedAt = remoteUpdated
+                    )
+                )
+            }
+        }
+
         return mergedCount
     }
 
@@ -899,6 +1120,22 @@ class FirestoreCloudSyncEngine(
             val projSyncId = projectIdToSyncId[pay.projectId] ?: continue
             val wrkDocId = workerIdToDocId[pay.workerId] ?: continue
             pushWorkerPaymentDoc(uid, pay, projSyncId, wrkDocId)
+            pushedCount++
+        }
+
+        for (reminder in reminderDao.getAllForUserOnce(uid)) {
+            pushReminderDoc(uid, reminder)
+            pushedCount++
+        }
+
+        for (notif in notificationDao.getAllForUserOnce(uid).take(200)) {
+            pushNotificationDoc(uid, notif)
+            pushedCount++
+        }
+
+        val currentSettings = notificationSettingsRepository.getSettings(uid)
+        if (currentSettings.updatedAt > 0L) {
+            pushNotificationSettingsDoc(uid, currentSettings)
             pushedCount++
         }
 
@@ -1151,6 +1388,101 @@ class FirestoreCloudSyncEngine(
         )
         val createFields = mutableFields + mapOf(
             "code" to code,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        upsertDocument(docRef, createFields, mutableFields)
+    }
+
+    private suspend fun pushReminderDoc(uid: String, reminder: ReminderEntity) {
+        val docId = sanitizeId(reminder.syncId)
+        val docRef = userRoot(uid).collection("reminders").document(docId)
+        val safeRepeat = if (reminder.repeatType in ReminderRepeat.all) reminder.repeatType else ReminderRepeat.NONE
+        val safePriority = if (reminder.priority in ReminderPriority.all) reminder.priority else ReminderPriority.MEDIUM
+        val safeStatus = if (reminder.status in ReminderStatus.all) reminder.status else ReminderStatus.ACTIVE
+        val mutableFields = mapOf<String, Any>(
+            "title" to reminder.title.trim().ifBlank { "Reminder" }.take(150),
+            "description" to reminder.description.trim().take(1000),
+            "projectSyncId" to reminder.projectSyncId.trim().take(128),
+            "projectName" to reminder.projectName.trim().take(150),
+            "scheduledAtMillis" to reminder.scheduledAtMillis.coerceAtLeast(0L),
+            "repeatType" to safeRepeat,
+            "customRepeatDays" to reminder.customRepeatDays.coerceIn(1, 365),
+            "priority" to safePriority,
+            "enabled" to reminder.isEnabled,
+            "status" to safeStatus,
+            "snoozedUntilMillis" to (reminder.snoozedUntilMillis ?: 0L).coerceAtLeast(0L),
+            "lastTriggeredAtMillis" to (reminder.lastTriggeredAtMillis ?: 0L).coerceAtLeast(0L),
+            "clientCreatedAt" to reminder.createdAt,
+            "clientUpdatedAt" to reminder.updatedAt,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        val createFields = mutableFields + mapOf(
+            "syncId" to docId,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        upsertDocument(docRef, createFields, mutableFields)
+    }
+
+    private suspend fun pushNotificationDoc(uid: String, notif: AppNotificationEntity) {
+        val docId = sanitizeId(notif.syncId)
+        val docRef = userRoot(uid).collection("notifications").document(docId)
+        val safeCat = if (notif.category in NotificationCategory.all) notif.category else NotificationCategory.CUSTOM
+        val safeDest = if (notif.destinationType in NotificationDestinationType.all) {
+            notif.destinationType
+        } else {
+            NotificationDestinationType.DASHBOARD
+        }
+        val mutableFields = mapOf<String, Any>(
+            "dedupKey" to notif.dedupKey.trim().take(200),
+            "title" to notif.title.trim().ifBlank { "Notification" }.take(160),
+            "description" to notif.description.trim().take(1000),
+            "category" to safeCat,
+            "projectSyncId" to notif.projectSyncId.trim().take(128),
+            "projectName" to notif.projectName.trim().take(150),
+            "relatedRecordId" to notif.relatedRecordId.trim().take(128),
+            "destinationType" to safeDest,
+            "createdAtMillis" to notif.createdAtMillis.coerceAtLeast(0L),
+            "read" to notif.isRead,
+            "deleted" to notif.isDeleted,
+            "clientUpdatedAt" to notif.updatedAt,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        val createFields = mutableFields + mapOf(
+            "syncId" to docId,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        upsertDocument(docRef, createFields, mutableFields)
+    }
+
+    private suspend fun pushNotificationSettingsDoc(uid: String, settings: NotificationSettings) {
+        val clean = NotificationSettingsRepository.sanitize(settings)
+        val docRef = userRoot(uid).collection("notification_settings").document("default")
+        val mutableFields = mapOf<String, Any>(
+            "masterEnabled" to clean.masterEnabled,
+            "paymentRemindersEnabled" to clean.paymentRemindersEnabled,
+            "labourRemindersEnabled" to clean.labourRemindersEnabled,
+            "materialStockAlertsEnabled" to clean.materialStockAlertsEnabled,
+            "budgetAlertsEnabled" to clean.budgetAlertsEnabled,
+            "projectDeadlineRemindersEnabled" to clean.projectDeadlineRemindersEnabled,
+            "customRemindersEnabled" to clean.customRemindersEnabled,
+            "defaultReminderHour" to clean.defaultReminderHour,
+            "defaultReminderMinute" to clean.defaultReminderMinute,
+            "daysBeforePaymentDue" to clean.daysBeforePaymentDue,
+            "daysBeforeProjectDeadline" to clean.daysBeforeProjectDeadline,
+            "budgetThreshold1" to clean.budgetThreshold1,
+            "budgetThreshold2" to clean.budgetThreshold2,
+            "budgetThreshold3" to clean.budgetThreshold3,
+            "quietHoursEnabled" to clean.quietHoursEnabled,
+            "quietStartHour" to clean.quietStartHour,
+            "quietStartMinute" to clean.quietStartMinute,
+            "quietEndHour" to clean.quietEndHour,
+            "quietEndMinute" to clean.quietEndMinute,
+            "soundEnabled" to clean.soundEnabled,
+            "vibrationEnabled" to clean.vibrationEnabled,
+            "clientUpdatedAt" to if (clean.updatedAt > 0L) clean.updatedAt else System.currentTimeMillis(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        val createFields = mutableFields + mapOf(
             "createdAt" to FieldValue.serverTimestamp()
         )
         upsertDocument(docRef, createFields, mutableFields)

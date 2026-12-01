@@ -340,6 +340,145 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ReminderRecord": {
+      "title": "ReminderRecord",
+      "description": "User-created custom construction reminder with scheduling, repeat, snooze, and completion state.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "projectSyncId": { "type": "string" },
+        "projectName": { "type": "string" },
+        "scheduledAtMillis": { "type": "integer" },
+        "repeatType": { "type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY", "CUSTOM_DAYS"] },
+        "customRepeatDays": { "type": "integer" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "enabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED", "CANCELLED"] },
+        "snoozedUntilMillis": { "type": "integer" },
+        "lastTriggeredAtMillis": { "type": "integer" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "syncId",
+        "title",
+        "description",
+        "projectSyncId",
+        "projectName",
+        "scheduledAtMillis",
+        "repeatType",
+        "customRepeatDays",
+        "priority",
+        "enabled",
+        "status",
+        "snoozedUntilMillis",
+        "lastTriggeredAtMillis",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "User-scoped notification center history entry with category, read/deleted flags, and deep-link metadata.",
+      "type": "object",
+      "properties": {
+        "syncId": { "type": "string" },
+        "dedupKey": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["PAYMENT", "LABOUR", "STOCK", "BUDGET", "DEADLINE", "CUSTOM"] },
+        "projectSyncId": { "type": "string" },
+        "projectName": { "type": "string" },
+        "relatedRecordId": { "type": "string" },
+        "destinationType": { "type": "string", "enum": ["PROJECT", "EXPENSE", "MATERIALS", "LABOUR", "REMINDER", "DASHBOARD"] },
+        "createdAtMillis": { "type": "integer" },
+        "read": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "syncId",
+        "dedupKey",
+        "title",
+        "description",
+        "category",
+        "projectSyncId",
+        "projectName",
+        "relatedRecordId",
+        "destinationType",
+        "createdAtMillis",
+        "read",
+        "deleted",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NotificationSettingsRecord": {
+      "title": "NotificationSettingsRecord",
+      "description": "Per-user notification category toggles, thresholds, lead days, quiet hours, and sound/vibration preferences.",
+      "type": "object",
+      "properties": {
+        "masterEnabled": { "type": "boolean" },
+        "paymentRemindersEnabled": { "type": "boolean" },
+        "labourRemindersEnabled": { "type": "boolean" },
+        "materialStockAlertsEnabled": { "type": "boolean" },
+        "budgetAlertsEnabled": { "type": "boolean" },
+        "projectDeadlineRemindersEnabled": { "type": "boolean" },
+        "customRemindersEnabled": { "type": "boolean" },
+        "defaultReminderHour": { "type": "integer" },
+        "defaultReminderMinute": { "type": "integer" },
+        "daysBeforePaymentDue": { "type": "integer" },
+        "daysBeforeProjectDeadline": { "type": "integer" },
+        "budgetThreshold1": { "type": "integer" },
+        "budgetThreshold2": { "type": "integer" },
+        "budgetThreshold3": { "type": "integer" },
+        "quietHoursEnabled": { "type": "boolean" },
+        "quietStartHour": { "type": "integer" },
+        "quietStartMinute": { "type": "integer" },
+        "quietEndHour": { "type": "integer" },
+        "quietEndMinute": { "type": "integer" },
+        "soundEnabled": { "type": "boolean" },
+        "vibrationEnabled": { "type": "boolean" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "masterEnabled",
+        "paymentRemindersEnabled",
+        "labourRemindersEnabled",
+        "materialStockAlertsEnabled",
+        "budgetAlertsEnabled",
+        "projectDeadlineRemindersEnabled",
+        "customRemindersEnabled",
+        "defaultReminderHour",
+        "defaultReminderMinute",
+        "daysBeforePaymentDue",
+        "daysBeforeProjectDeadline",
+        "budgetThreshold1",
+        "budgetThreshold2",
+        "budgetThreshold3",
+        "quietHoursEnabled",
+        "quietStartHour",
+        "quietStartMinute",
+        "quietEndHour",
+        "quietEndMinute",
+        "soundEnabled",
+        "vibrationEnabled",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -382,6 +521,18 @@
     "/users/{userId}/custom_currencies/{currencyCode}": {
       "schema": "CustomCurrencyRecord",
       "description": "User-scoped custom currency options."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": "ReminderRecord",
+      "description": "User-scoped custom construction reminders."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": "NotificationRecord",
+      "description": "User-scoped notification center history."
+    },
+    "/users/{userId}/notification_settings/{settingId}": {
+      "schema": "NotificationSettingsRecord",
+      "description": "User-scoped notification settings document (settingId = default)."
     }
   }
 }

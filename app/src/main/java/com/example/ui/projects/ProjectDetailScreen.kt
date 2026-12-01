@@ -49,10 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.ExpenseWithDetails
 import com.example.data.local.ProjectEntity
 import com.example.domain.util.Formatters
@@ -78,6 +80,7 @@ fun ProjectDetailScreen(
     projectId: Long,
     viewModel: ProjectsViewModel,
     siteManagementViewModel: SiteManagementViewModel,
+    initialTab: String = "OVERVIEW",
     onNavigateBack: () -> Unit,
     onEditProject: (Long) -> Unit,
     onAddExpense: (Long) -> Unit,
@@ -89,7 +92,15 @@ fun ProjectDetailScreen(
     val state by detailFlow.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableStateOf(ProjectDetailTab.OVERVIEW) }
+    var activeTab by remember(projectId, initialTab) {
+        mutableStateOf(
+            when (initialTab.uppercase()) {
+                "MATERIALS" -> ProjectDetailTab.MATERIALS
+                "LABOUR" -> ProjectDetailTab.LABOUR
+                else -> ProjectDetailTab.OVERVIEW
+            }
+        )
+    }
 
     val project = state.project
 
@@ -98,7 +109,7 @@ fun ProjectDetailScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = project?.name ?: "Project Details",
+                        text = project?.name ?: stringResource(R.string.project_details_title),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleLarge,
@@ -107,24 +118,28 @@ fun ProjectDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     if (project != null) {
                         IconButton(onClick = { onEditProject(project.id) }) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Edit project")
+                            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit))
                         }
                         IconButton(onClick = { viewModel.setArchived(project.id, !project.isArchived) }) {
                             Icon(
                                 if (project.isArchived) Icons.Filled.Unarchive else Icons.Filled.Archive,
-                                contentDescription = if (project.isArchived) "Restore project" else "Archive project"
+                                contentDescription = if (project.isArchived) {
+                                    stringResource(R.string.action_unarchive)
+                                } else {
+                                    stringResource(R.string.action_archive)
+                                }
                             )
                         }
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 Icons.Filled.Delete,
-                                contentDescription = "Delete project",
+                                contentDescription = stringResource(R.string.action_delete),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -146,7 +161,7 @@ fun ProjectDetailScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Project not found.", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.project_not_found), style = MaterialTheme.typography.titleMedium)
             }
             return@Scaffold
         }
@@ -156,10 +171,19 @@ fun ProjectDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            val overviewTabLabel = stringResource(R.string.project_tab_overview)
+            val materialsTabLabel = stringResource(R.string.project_tab_materials)
+            val labourTabLabel = stringResource(R.string.project_tab_labour)
             ModernSegmentedControl(
                 items = ProjectDetailTab.entries,
                 selectedItem = activeTab,
-                itemLabel = { it.label },
+                itemLabel = {
+                    when (it) {
+                        ProjectDetailTab.OVERVIEW -> overviewTabLabel
+                        ProjectDetailTab.MATERIALS -> materialsTabLabel
+                        ProjectDetailTab.LABOUR -> labourTabLabel
+                    }
+                },
                 onItemSelected = { activeTab = it },
                 itemTestTag = { "project_tab_${it.name.lowercase()}" },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -220,7 +244,7 @@ fun ProjectDetailScreen(
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = "${(state.utilizationRatio * 100f).toInt().coerceAtLeast(0)}% utilized",
+                                text = stringResource(R.string.project_utilized_pct, (state.utilizationRatio * 100f).toInt().coerceAtLeast(0)),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (state.isOverBudget) semantic.unpaid else MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -230,7 +254,7 @@ fun ProjectDetailScreen(
 
                         Column {
                             Text(
-                                text = "Total Expenditure",
+                                text = stringResource(R.string.project_total_expenditure),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -252,12 +276,16 @@ fun ProjectDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             MetricMini(
-                                label = "Budget",
+                                label = stringResource(R.string.project_budget),
                                 value = Formatters.formatCurrency(project.estimatedBudget, project.currencyCode),
                                 modifier = Modifier.weight(1f)
                             )
                             MetricMini(
-                                label = if (state.remainingBudget >= 0) "Remaining" else "Over Budget",
+                                label = if (state.remainingBudget >= 0) {
+                                    stringResource(R.string.dashboard_remaining)
+                                } else {
+                                    stringResource(R.string.dashboard_over_budget)
+                                },
                                 value = Formatters.formatCurrency(state.remainingBudget, project.currencyCode),
                                 highlightColor = if (state.isOverBudget) semantic.unpaid else semantic.paid,
                                 alignEnd = true,
@@ -270,13 +298,13 @@ fun ProjectDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             MetricMini(
-                                label = "Paid",
+                                label = stringResource(R.string.project_paid),
                                 value = Formatters.formatCurrency(state.paidExpenses, project.currencyCode),
                                 highlightColor = semantic.paid,
                                 modifier = Modifier.weight(1f)
                             )
                             MetricMini(
-                                label = "Unpaid Balance",
+                                label = stringResource(R.string.dashboard_unpaid_expenses),
                                 value = Formatters.formatCurrency(state.unpaidExpenses, project.currencyCode),
                                 highlightColor = semantic.unpaid,
                                 alignEnd = true,
@@ -305,7 +333,7 @@ fun ProjectDetailScreen(
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "Add Expense",
+                            text = stringResource(R.string.action_add_expense),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -323,7 +351,7 @@ fun ProjectDetailScreen(
                         Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "PDF Report",
+                            text = stringResource(R.string.action_pdf_report),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -344,13 +372,14 @@ fun ProjectDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Site & Owner Details", style = MaterialTheme.typography.titleMedium)
-                        InfoLine(Icons.Filled.Person, "Owner", project.clientName.ifBlank { "Not specified" })
-                        InfoLine(Icons.Filled.Phone, "Contact", project.contactNumber.ifBlank { "Not specified" })
-                        InfoLine(Icons.Filled.LocationOn, "Address", project.address.ifBlank { "Not specified" })
+                        val notSpec = stringResource(R.string.project_not_specified)
+                        Text(stringResource(R.string.project_site_owner_details), style = MaterialTheme.typography.titleMedium)
+                        InfoLine(Icons.Filled.Person, stringResource(R.string.project_owner), project.clientName.ifBlank { notSpec })
+                        InfoLine(Icons.Filled.Phone, stringResource(R.string.project_contact), project.contactNumber.ifBlank { notSpec })
+                        InfoLine(Icons.Filled.LocationOn, stringResource(R.string.project_address), project.address.ifBlank { notSpec })
                         InfoLine(
                             Icons.Filled.CalendarMonth,
-                            "Schedule",
+                            stringResource(R.string.project_schedule),
                             "${Formatters.formatDate(project.startDateMillis)}  →  ${Formatters.formatDate(project.expectedCompletionDateMillis)}"
                         )
                         if (project.description.isNotBlank()) {
@@ -367,16 +396,16 @@ fun ProjectDetailScreen(
 
             // Linked Expenses Header
             item {
-                SectionHeader(title = "Project Expenses (${state.expenses.size})")
+                SectionHeader(title = stringResource(R.string.project_expenses_count, state.expenses.size))
             }
 
             if (state.expenses.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        title = "No Expenses Linked Yet",
-                        body = "Log materials, labour, or contractor bills for ${project.name} to track actual spend against your budget.",
+                        title = stringResource(R.string.project_no_expenses_title),
+                        body = stringResource(R.string.project_no_expenses_body),
                         showIllustration = false,
-                        actionLabel = "Add First Expense",
+                        actionLabel = stringResource(R.string.project_add_first_expense),
                         onAction = { onAddExpense(project.id) }
                     )
                 }
@@ -439,11 +468,10 @@ fun ProjectDetailScreen(
     }
 
     if (showDeleteDialog && project != null) {
-        val count = state.expenses.size
         ConfirmActionDialog(
-            title = "Delete Project?",
-            message = "Delete \"${project.name}\"?${if (count > 0) " This will also permanently remove $count associated expense record${if (count == 1) "" else "s"}." else ""} This cannot be undone.",
-            confirmLabel = "Delete",
+            title = stringResource(R.string.project_delete_title),
+            message = stringResource(R.string.project_delete_msg, project.name),
+            confirmLabel = stringResource(R.string.action_delete),
             isDestructive = true,
             onConfirm = {
                 showDeleteDialog = false

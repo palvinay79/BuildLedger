@@ -38,10 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.util.CurrencyOption
 import com.example.domain.util.Formatters
 import com.example.ui.components.DatePickerOutlinedField
@@ -77,14 +79,14 @@ fun ProjectFormScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isEditing) "Edit Project" else "Create Project",
+                        text = if (isEditing) stringResource(R.string.project_form_edit) else stringResource(R.string.project_form_new),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -117,7 +119,7 @@ fun ProjectFormScreen(
                 OutlinedTextField(
                     value = form.name,
                     onValueChange = { form = form.copy(name = it, nameError = null) },
-                    label = { Text("Project Name *") },
+                    label = { Text(stringResource(R.string.project_form_name)) },
                     placeholder = { Text("e.g., Oakwood 2-Story Residence") },
                     isError = form.nameError != null,
                     supportingText = form.nameError?.let { err -> { Text(err) } },
@@ -128,7 +130,7 @@ fun ProjectFormScreen(
                 )
 
                 DropdownSelectorField(
-                    label = "Project Type",
+                    label = stringResource(R.string.project_form_type),
                     selectedLabel = form.projectType,
                     options = Formatters.projectTypes,
                     optionLabel = { it },
@@ -139,7 +141,7 @@ fun ProjectFormScreen(
                 OutlinedTextField(
                     value = form.address,
                     onValueChange = { form = form.copy(address = it) },
-                    label = { Text("Site / Project Address") },
+                    label = { Text(stringResource(R.string.project_address)) },
                     placeholder = { Text("Street, Plot No., City") },
                     maxLines = 2,
                     modifier = Modifier
@@ -148,7 +150,7 @@ fun ProjectFormScreen(
                 )
 
                 Text(
-                    text = "Client & Owner",
+                    text = stringResource(R.string.project_site_owner_details),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -156,7 +158,7 @@ fun ProjectFormScreen(
                 OutlinedTextField(
                     value = form.clientName,
                     onValueChange = { form = form.copy(clientName = it) },
-                    label = { Text("Client / Owner Name") },
+                    label = { Text(stringResource(R.string.project_form_client)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -166,7 +168,7 @@ fun ProjectFormScreen(
                 OutlinedTextField(
                     value = form.contactNumber,
                     onValueChange = { form = form.copy(contactNumber = it) },
-                    label = { Text("Contact Number") },
+                    label = { Text(stringResource(R.string.project_contact)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
                     modifier = Modifier
@@ -175,7 +177,7 @@ fun ProjectFormScreen(
                 )
 
                 Text(
-                    text = "Schedule & Budget",
+                    text = stringResource(R.string.project_schedule),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -185,13 +187,13 @@ fun ProjectFormScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     DatePickerOutlinedField(
-                        label = "Starting Date",
+                        label = stringResource(R.string.project_form_start_date),
                         dateMillis = form.startDateMillis,
                         onDateSelected = { form = form.copy(startDateMillis = it, dateError = null) },
                         modifier = Modifier.weight(1f)
                     )
                     DatePickerOutlinedField(
-                        label = "Expected Completion",
+                        label = stringResource(R.string.project_form_end_date),
                         dateMillis = form.expectedCompletionDateMillis,
                         onDateSelected = { form = form.copy(expectedCompletionDateMillis = it, dateError = null) },
                         errorText = form.dateError,
@@ -210,7 +212,7 @@ fun ProjectFormScreen(
                                 form = form.copy(estimatedBudgetText = input, budgetError = null)
                             }
                         },
-                        label = { Text("Estimated Budget *") },
+                        label = { Text(stringResource(R.string.project_form_budget)) },
                         prefix = { Text(Formatters.symbolFor(form.currencyCode)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = form.budgetError != null,
@@ -227,7 +229,7 @@ fun ProjectFormScreen(
                     } ?: currencyOptions.first()
 
                     DropdownSelectorField(
-                        label = "Currency",
+                        label = stringResource(R.string.project_form_currency),
                         selectedLabel = selectedCurrency.code,
                         options = currencyOptions,
                         optionLabel = { it.label },
@@ -239,7 +241,7 @@ fun ProjectFormScreen(
                 OutlinedTextField(
                     value = form.description,
                     onValueChange = { form = form.copy(description = it) },
-                    label = { Text("Project Description & Scope") },
+                    label = { Text(stringResource(R.string.project_form_description)) },
                     placeholder = { Text("Floors, built-up area, key milestones or contractor notes...") },
                     minLines = 3,
                     maxLines = 5,
@@ -266,7 +268,7 @@ fun ProjectFormScreen(
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isEditing) "Update Project" else "Save Project",
+                        text = if (isEditing) stringResource(R.string.project_form_update) else stringResource(R.string.project_form_save),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis

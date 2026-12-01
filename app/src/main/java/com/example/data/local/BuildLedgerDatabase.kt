@@ -24,9 +24,12 @@ import kotlinx.coroutines.launch
         MaterialTransactionEntity::class,
         WorkerEntity::class,
         WorkerAttendanceEntity::class,
-        WorkerPaymentEntity::class
+        WorkerPaymentEntity::class,
+        AppNotificationEntity::class,
+        ReminderEntity::class,
+        AlertConditionStateEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BuildLedgerDatabase : RoomDatabase() {
@@ -38,6 +41,9 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
     abstract fun customCurrencyDao(): CustomCurrencyDao
     abstract fun materialInventoryDao(): MaterialInventoryDao
     abstract fun labourDao(): LabourDao
+    abstract fun notificationDao(): NotificationDao
+    abstract fun reminderDao(): ReminderDao
+    abstract fun alertConditionStateDao(): AlertConditionStateDao
 
     companion object {
         @Volatile
@@ -199,6 +205,95 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `notifications` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `syncId` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `dedupKey` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `projectId` INTEGER,
+                        `projectSyncId` TEXT NOT NULL,
+                        `projectName` TEXT NOT NULL,
+                        `relatedRecordId` TEXT NOT NULL,
+                        `destinationType` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `isRead` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_notifications_syncId` ON `notifications` (`syncId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_notifications_userId` ON `notifications` (`userId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_notifications_userId_dedupKey` ON `notifications` (`userId`, `dedupKey`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reminders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `syncId` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `projectId` INTEGER,
+                        `projectSyncId` TEXT NOT NULL,
+                        `projectName` TEXT NOT NULL,
+                        `scheduledAtMillis` INTEGER NOT NULL,
+                        `repeatType` TEXT NOT NULL,
+                        `customRepeatDays` INTEGER NOT NULL,
+                        `priority` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `snoozedUntilMillis` INTEGER,
+                        `lastTriggeredAtMillis` INTEGER,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_reminders_syncId` ON `reminders` (`syncId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_reminders_userId` ON `reminders` (`userId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_reminders_projectId` ON `reminders` (`projectId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `alert_condition_states` (
+                        `conditionKey` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `triggerCount` INTEGER NOT NULL,
+                        `lastEvaluatedValue` TEXT NOT NULL,
+                        `lastTriggeredAtMillis` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`conditionKey`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_alert_condition_states_userId` ON `alert_condition_states` (`userId`)"
+                )
+            }
+        }
+
         val DEFAULT_CATEGORIES: List<CategoryEntity> = listOf(
             CategoryEntity(name = "Cement", iconKey = "cement", colorHex = 0xFF607D8B, isDefault = true),
             CategoryEntity(name = "Sand", iconKey = "sand", colorHex = 0xFFD49A3A, isDefault = true),
@@ -226,7 +321,7 @@ abstract class BuildLedgerDatabase : RoomDatabase() {
                     BuildLedgerDatabase::class.java,
                     "buildledger_construction.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

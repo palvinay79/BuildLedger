@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -154,7 +155,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "BuildLedger: Construction",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -162,7 +163,7 @@ fun AuthScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Build Smarter. Track Every Expense.",
+                text = stringResource(R.string.app_tagline),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = Color.White.copy(alpha = 0.88f),
@@ -175,7 +176,7 @@ fun AuthScreen(
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
             ) {
                 Text(
-                    text = "Construction Management",
+                    text = stringResource(R.string.app_category),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -200,10 +201,12 @@ fun AuthScreen(
                         .padding(horizontal = 20.dp, vertical = 22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    val signInLabel = stringResource(R.string.auth_tab_sign_in)
+                    val registerLabel = stringResource(R.string.auth_tab_register)
                     ModernSegmentedControl(
                         items = AuthMode.entries,
                         selectedItem = state.mode,
-                        itemLabel = { if (it == AuthMode.LOGIN) "Sign In" else "Register" },
+                        itemLabel = { if (it == AuthMode.LOGIN) signInLabel else registerLabel },
                         onItemSelected = viewModel::setMode,
                         itemTestTag = { "auth_mode_${it.name.lowercase()}" }
                     )
@@ -251,7 +254,7 @@ fun AuthScreen(
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Continue with Google",
+                                    text = stringResource(R.string.auth_continue_google),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -270,7 +273,7 @@ fun AuthScreen(
                     ) {
                         HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         Text(
-                            text = if (state.mode == AuthMode.LOGIN) "or sign in with email" else "or create account",
+                            text = stringResource(R.string.auth_or_email),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -288,7 +291,7 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = state.fullName,
                                 onValueChange = viewModel::updateFullName,
-                                label = { Text("Full Name") },
+                                label = { Text(stringResource(R.string.settings_full_name)) },
                                 placeholder = { Text("e.g., Arjun Sharma") },
                                 leadingIcon = {
                                     Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(19.dp))
@@ -305,7 +308,7 @@ fun AuthScreen(
                             // Phone Number with Country Code & Flag Picker
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Mobile Number",
+                                    text = stringResource(R.string.settings_mobile_number),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -373,7 +376,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = state.email,
                         onValueChange = viewModel::updateEmail,
-                        label = { Text("Email Address") },
+                        label = { Text(stringResource(R.string.auth_email)) },
                         placeholder = { Text("name@company.com") },
                         leadingIcon = {
                             Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(19.dp))
@@ -393,7 +396,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = state.password,
                         onValueChange = viewModel::updatePassword,
-                        label = { Text("Password") },
+                        label = { Text(stringResource(R.string.auth_password)) },
                         leadingIcon = {
                             Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(19.dp))
                         },
@@ -422,7 +425,7 @@ fun AuthScreen(
                         OutlinedTextField(
                             value = state.confirmPassword,
                             onValueChange = viewModel::updateConfirmPassword,
-                            label = { Text("Confirm Password") },
+                            label = { Text(stringResource(R.string.auth_confirm_password)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(19.dp))
                             },
@@ -477,7 +480,11 @@ fun AuthScreen(
                             )
                         } else {
                             Text(
-                                text = if (state.mode == AuthMode.LOGIN) "Sign In to Portal" else "Create Account",
+                                text = if (state.mode == AuthMode.LOGIN) {
+                                    stringResource(R.string.action_sign_in)
+                                } else {
+                                    stringResource(R.string.action_create_account)
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -488,11 +495,7 @@ fun AuthScreen(
                     }
 
                     Text(
-                        text = if (state.mode == AuthMode.REGISTER) {
-                            "Instant portal access — no email or SMS OTP verification required."
-                        } else {
-                            "New to BuildLedger? Switch to Register above to get started immediately."
-                        },
+                        text = stringResource(R.string.auth_offline_ready),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

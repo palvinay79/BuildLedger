@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,8 +169,13 @@ fun PaymentStatusBadge(
                     .clip(CircleShape)
                     .background(fg)
             )
+            val statusText = when (status) {
+                PaymentStatus.PAID -> stringResource(R.string.expense_status_paid)
+                PaymentStatus.PARTIALLY_PAID -> stringResource(R.string.expense_status_partial)
+                else -> stringResource(R.string.expense_status_unpaid)
+            }
             Text(
-                text = PaymentStatus.label(status),
+                text = statusText,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
@@ -277,7 +283,7 @@ fun ModernSearchBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = stringResource(R.string.action_clear_search),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -638,7 +644,7 @@ fun ConfirmActionDialog(
                 modifier = Modifier.testTag("dialog_cancel_button")
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.action_cancel),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -695,12 +701,12 @@ fun DatePickerOutlinedField(
                         showDialog = false
                     }
                 ) {
-                    Text("OK")
+                    Text(stringResource(R.string.action_ok))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         ) {

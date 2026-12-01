@@ -44,10 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.local.ExpenseWithDetails
 import com.example.data.local.PaymentStatus
 import com.example.domain.util.Formatters
@@ -81,8 +83,11 @@ fun ExpensesScreen(
     val selectedCategoryName = remember(state.selectedCategoryId, state.categories) {
         state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name
     }
-    val selectedStatusLabel = remember(state.selectedStatus) {
-        state.selectedStatus?.let { PaymentStatus.label(it) }
+    val selectedStatusLabel = when (state.selectedStatus) {
+        PaymentStatus.PAID -> stringResource(R.string.expense_status_paid)
+        PaymentStatus.PARTIALLY_PAID -> stringResource(R.string.expense_status_partial)
+        PaymentStatus.UNPAID -> stringResource(R.string.expense_status_unpaid)
+        else -> null
     }
 
     var projectMenuExpanded by remember { mutableStateOf(false) }
@@ -107,7 +112,7 @@ fun ExpensesScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Expenses",
+                    text = stringResource(R.string.nav_expenses),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -115,7 +120,7 @@ fun ExpensesScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${state.expenses.size} ledger record${if (state.expenses.size == 1) "" else "s"}",
+                    text = "${state.expenses.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -143,12 +148,12 @@ fun ExpensesScreen(
                     ) {
                         Icon(
                             Icons.Filled.Category,
-                            contentDescription = "Manage Categories",
+                            contentDescription = stringResource(R.string.expense_category),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Categories",
+                            text = stringResource(R.string.expense_classification),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -171,10 +176,11 @@ fun ExpensesScreen(
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Add",
+                        text = stringResource(R.string.action_add_expense),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -184,7 +190,7 @@ fun ExpensesScreen(
         ModernSearchBar(
             query = state.searchQuery,
             onQueryChange = viewModel::updateSearchQuery,
-            placeholder = "Search items, suppliers, invoice ref...",
+            placeholder = stringResource(R.string.expenses_search_hint),
             modifier = Modifier.testTag("expenses_search_input")
         )
 
@@ -197,7 +203,7 @@ fun ExpensesScreen(
             // Project Dropdown Filter
             Box(modifier = Modifier.weight(1f)) {
                 CompactFilterDropdownTrigger(
-                    label = selectedProjectName ?: "Project",
+                    label = selectedProjectName ?: stringResource(R.string.dashboard_quick_project),
                     isActive = state.selectedProjectId != null,
                     onClick = { projectMenuExpanded = true },
                     modifier = Modifier
@@ -210,7 +216,7 @@ fun ExpensesScreen(
                     modifier = Modifier.heightIn(max = 320.dp)
                 ) {
                     DropdownMenuItem(
-                        text = { Text("All Projects", fontWeight = if (state.selectedProjectId == null) FontWeight.Bold else FontWeight.Normal) },
+                        text = { Text(stringResource(R.string.projects_filter_all), fontWeight = if (state.selectedProjectId == null) FontWeight.Bold else FontWeight.Normal) },
                         trailingIcon = if (state.selectedProjectId == null) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
@@ -301,7 +307,7 @@ fun ExpensesScreen(
             // Status Dropdown Filter
             Box(modifier = Modifier.weight(0.9f)) {
                 CompactFilterDropdownTrigger(
-                    label = selectedStatusLabel ?: "Status",
+                    label = selectedStatusLabel ?: stringResource(R.string.expense_payment),
                     isActive = state.selectedStatus != null,
                     onClick = { statusMenuExpanded = true },
                     modifier = Modifier
@@ -313,7 +319,7 @@ fun ExpensesScreen(
                     onDismissRequest = { statusMenuExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("All Statuses", fontWeight = if (state.selectedStatus == null) FontWeight.Bold else FontWeight.Normal) },
+                        text = { Text(stringResource(R.string.projects_filter_all), fontWeight = if (state.selectedStatus == null) FontWeight.Bold else FontWeight.Normal) },
                         trailingIcon = if (state.selectedStatus == null) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
@@ -324,10 +330,15 @@ fun ExpensesScreen(
                     )
                     PaymentStatus.all.forEach { status ->
                         val selected = state.selectedStatus == status
+                        val statusLabel = when (status) {
+                            PaymentStatus.PAID -> stringResource(R.string.expense_status_paid)
+                            PaymentStatus.PARTIALLY_PAID -> stringResource(R.string.expense_status_partial)
+                            else -> stringResource(R.string.expense_status_unpaid)
+                        }
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    text = PaymentStatus.label(status),
+                                    text = statusLabel,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                 )
                             },
@@ -382,7 +393,7 @@ fun ExpensesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "FILTERED TOTAL",
+                            stringResource(R.string.dashboard_total_expenses).uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.65f),
                             maxLines = 1,
@@ -402,7 +413,7 @@ fun ExpensesScreen(
                         horizontalAlignment = Alignment.End
                     ) {
                         Text(
-                            "UNPAID BALANCE",
+                            stringResource(R.string.dashboard_unpaid_expenses).uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.65f),
                             maxLines = 1,
@@ -430,20 +441,18 @@ fun ExpensesScreen(
             ) {
                 EmptyStateCard(
                     title = when {
-                        state.projects.isEmpty() -> "Create a Project First"
-                        hasActiveFilters -> "No Matching Expenses"
-                        else -> "No Expenses Recorded Yet"
+                        state.projects.isEmpty() -> stringResource(R.string.empty_projects_title)
+                        else -> stringResource(R.string.empty_expenses_title)
                     },
                     body = when {
-                        state.projects.isEmpty() -> "Every construction expense links to a project. Create your first project to start logging site costs."
-                        hasActiveFilters -> "Try adjusting your dropdown filters or search query."
-                        else -> "Log cement, steel, labour, equipment rental, or multi-item supplier bills with receipt photos."
+                        state.projects.isEmpty() -> stringResource(R.string.empty_projects_body)
+                        else -> stringResource(R.string.empty_expenses_body)
                     },
                     showIllustration = !hasActiveFilters,
                     actionLabel = when {
-                        state.projects.isEmpty() -> "Create Project"
-                        hasActiveFilters -> "Reset Filters"
-                        else -> "Add Expense"
+                        state.projects.isEmpty() -> stringResource(R.string.action_create_project)
+                        hasActiveFilters -> stringResource(R.string.action_clear_search)
+                        else -> stringResource(R.string.action_add_expense)
                     },
                     onAction = {
                         when {
