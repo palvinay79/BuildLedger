@@ -81,10 +81,10 @@
     <string name="settings_save_profile">Save Profile</string>
     <string name="settings_profile_updated">Profile updated</string>
     <string name="settings_cloud_storage_title">Firebase Cloud + Device Storage</string>
-    <string name="settings_device_storage_title">Saved on This Device Only</string>
+    <string name="settings_device_storage_title">Firebase Cloud + Device Storage</string>
     <string name="settings_cloud_google_badge">Google Account · Firebase Cloud Sync</string>
-    <string name="settings_local_portal_badge">Local Portal Account</string>
-    <string name="settings_cloud_sync_prompt">Sign in with Google to back up projects, expenses, materials &amp; labour to Firebase Cloud.</string>
+    <string name="settings_local_portal_badge">Email Account · Firebase Cloud Sync</string>
+    <string name="settings_cloud_sync_prompt">Projects, expenses, materials &amp; labour auto-sync to Firebase Cloud.</string>
     <string name="settings_cloud_syncing_detail">Syncing projects, expenses, materials &amp; labour…</string>
     <string name="settings_cloud_paused_detail">Sync paused — safely cached on device.</string>
     <string name="settings_cloud_auto_detail">Projects, expenses, materials &amp; labour auto-sync to Firebase.</string>
@@ -114,7 +114,7 @@
     <string name="auth_password">Password</string>
     <string name="auth_confirm_password">Confirm Password</string>
     <string name="auth_phone_optional">Mobile Number (Optional)</string>
-    <string name="auth_offline_ready">Works offline · Syncs automatically with Google Sign-In</string>
+    <string name="auth_offline_ready">Works offline · Syncs automatically with Firebase Cloud</string>
 
     <!-- Dashboard -->
     <string name="dashboard_title">Construction Overview</string>

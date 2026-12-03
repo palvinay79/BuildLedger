@@ -42,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -57,7 +60,10 @@ import com.example.ui.components.CategorySquircleBadge
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ModernSearchBar
 import com.example.ui.components.PaymentStatusBadge
+import com.example.ui.theme.BlueprintHeroAccent
+import com.example.ui.theme.BlueprintHeroDeep
 import com.example.ui.theme.BlueprintHeroNavy
+import com.example.ui.theme.BlueprintHeroSlate
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.NumericMediumStyle
 import com.example.ui.theme.NumericSmallStyle
@@ -377,17 +383,40 @@ fun ExpensesScreen(
             }
         }
 
-        // Obsidian Ledger Summary Banner
+        // 2026 Obsidian Mesh Ledger Summary Banner
         if (state.expenses.isNotEmpty()) {
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = BlueprintHeroNavy,
+                shape = RoundedCornerShape(22.dp),
+                color = BlueprintHeroDeep,
+                border = BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.22f), BlueprintHeroAccent.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))
+                    )
+                ),
+                shadowElevation = 6.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .background(
+                            Brush.linearGradient(
+                                listOf(BlueprintHeroDeep, BlueprintHeroNavy, BlueprintHeroSlate.copy(alpha = 0.85f))
+                            )
+                        )
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(BlueprintHeroAccent.copy(alpha = 0.24f), Color.Transparent),
+                                    center = Offset(size.width * 0.9f, size.height * 0.1f),
+                                    radius = size.width * 0.45f
+                                ),
+                                radius = size.width * 0.45f,
+                                center = Offset(size.width * 0.9f, size.height * 0.1f)
+                            )
+                        }
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -395,7 +424,7 @@ fun ExpensesScreen(
                         Text(
                             stringResource(R.string.dashboard_total_expenses).uppercase(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = Color.White.copy(alpha = 0.68f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -415,7 +444,7 @@ fun ExpensesScreen(
                         Text(
                             stringResource(R.string.dashboard_unpaid_expenses).uppercase(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = Color.White.copy(alpha = 0.68f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

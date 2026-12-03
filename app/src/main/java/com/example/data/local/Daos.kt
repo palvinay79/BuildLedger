@@ -35,11 +35,34 @@ interface ProjectDao {
     @Update
     suspend fun updateProject(project: ProjectEntity)
 
-    @Query("UPDATE projects SET isArchived = :archived, updatedAt = :updatedAt WHERE id = :projectId")
-    suspend fun setArchived(projectId: Long, archived: Boolean, updatedAt: Long = System.currentTimeMillis())
+    @Query("UPDATE projects SET isArchived = :archived, updatedAt = :updatedAt, syncStatus = :syncStatus WHERE id = :projectId")
+    suspend fun setArchived(
+        projectId: Long,
+        archived: Boolean,
+        updatedAt: Long = System.currentTimeMillis(),
+        syncStatus: String = SyncStatus.PENDING_UPLOAD
+    )
+
+    @Query("SELECT * FROM projects WHERE syncStatus != :syncedStatus ORDER BY updatedAt ASC")
+    suspend fun getUnsyncedProjectsOnce(syncedStatus: String = SyncStatus.SYNCED): List<ProjectEntity>
+
+    @Query("UPDATE projects SET syncStatus = :syncStatus WHERE id = :projectId")
+    suspend fun updateProjectSyncStatus(projectId: Long, syncStatus: String)
+
+    @Query("UPDATE projects SET syncId = :syncId, syncStatus = :syncStatus WHERE id = :projectId")
+    suspend fun updateProjectSyncIdAndStatus(projectId: Long, syncId: String, syncStatus: String)
+
+    @Query("UPDATE projects SET syncStatus = :syncStatus WHERE syncId = :syncId")
+    suspend fun updateProjectSyncStatusBySyncId(syncId: String, syncStatus: String)
 
     @Query("DELETE FROM projects WHERE id = :projectId")
     suspend fun deleteProjectById(projectId: Long)
+
+    @Query("DELETE FROM projects WHERE syncStatus = :syncedStatus")
+    suspend fun deleteAllSyncedProjects(syncedStatus: String = SyncStatus.SYNCED)
+
+    @Query("UPDATE projects SET syncStatus = :pendingStatus")
+    suspend fun markAllProjectsForMigration(pendingStatus: String = SyncStatus.PENDING_UPLOAD)
 }
 
 @Dao
@@ -49,6 +72,18 @@ interface CategoryDao {
 
     @Query("SELECT * FROM categories WHERE isDefault = 0 ORDER BY name ASC")
     suspend fun getCustomCategoriesOnce(): List<CategoryEntity>
+
+    @Query("SELECT * FROM categories WHERE isDefault = 0 AND syncStatus != :syncedStatus ORDER BY name ASC")
+    suspend fun getUnsyncedCustomCategoriesOnce(syncedStatus: String = SyncStatus.SYNCED): List<CategoryEntity>
+
+    @Query("UPDATE categories SET syncStatus = :syncStatus WHERE id = :categoryId")
+    suspend fun updateCategorySyncStatus(categoryId: Long, syncStatus: String)
+
+    @Query("UPDATE categories SET syncId = :syncId, syncStatus = :syncStatus WHERE id = :categoryId")
+    suspend fun updateCategorySyncIdAndStatus(categoryId: Long, syncId: String, syncStatus: String)
+
+    @Query("UPDATE categories SET syncStatus = :pendingStatus WHERE isDefault = 0")
+    suspend fun markAllCustomCategoriesForMigration(pendingStatus: String = SyncStatus.PENDING_UPLOAD)
 
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun getCategoryCount(): Int
@@ -93,6 +128,22 @@ interface ExpenseDao {
     @Transaction
     @Query("SELECT * FROM expenses ORDER BY expenseDateMillis DESC, createdAt DESC")
     suspend fun getAllExpensesWithDetailsOnce(): List<ExpenseWithDetails>
+
+    @Transaction
+    @Query("SELECT * FROM expenses WHERE syncStatus != :syncedStatus ORDER BY updatedAt ASC")
+    suspend fun getUnsyncedExpensesWithDetailsOnce(syncedStatus: String = SyncStatus.SYNCED): List<ExpenseWithDetails>
+
+    @Query("UPDATE expenses SET syncStatus = :syncStatus WHERE id = :expenseId")
+    suspend fun updateExpenseSyncStatus(expenseId: Long, syncStatus: String)
+
+    @Query("UPDATE expenses SET syncId = :syncId, syncStatus = :syncStatus WHERE id = :expenseId")
+    suspend fun updateExpenseSyncIdAndStatus(expenseId: Long, syncId: String, syncStatus: String)
+
+    @Query("UPDATE expenses SET syncStatus = :syncStatus WHERE syncId = :syncId")
+    suspend fun updateExpenseSyncStatusBySyncId(syncId: String, syncStatus: String)
+
+    @Query("UPDATE expenses SET syncStatus = :pendingStatus")
+    suspend fun markAllExpensesForMigration(pendingStatus: String = SyncStatus.PENDING_UPLOAD)
 
     @Transaction
     @Query("SELECT * FROM expenses WHERE syncId = :syncId LIMIT 1")
@@ -143,7 +194,7 @@ interface ExpenseDao {
         val expenseId = if (expense.id == 0L) {
             insertExpense(expense)
         } else {
-            updateExpense(expense.copy(updatedAt = System.currentTimeMillis()))
+            updateExpense(expense)
             deleteItemsForExpense(expense.id)
             expense.id
         }
@@ -179,8 +230,14 @@ interface LocalUserDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertUser(user: LocalUserEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUser(user: LocalUserEntity)
+
     @Update
     suspend fun updateUser(user: LocalUserEntity)
+
+    @Query("DELETE FROM local_users WHERE id = :id")
+    suspend fun deleteById(id: String)
 }
 
 @Dao

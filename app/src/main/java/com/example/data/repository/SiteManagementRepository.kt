@@ -110,12 +110,25 @@ class SiteManagementRepository(
         purchaseDateMillis: Long = System.currentTimeMillis()
     ): Long {
         val now = System.currentTimeMillis()
-        val isNew = item.id == 0L
+        val existingByNameAndUnit = if (item.id == 0L && item.projectId > 0L) {
+            materialDao.getMaterialsForProjectOnce(item.projectId).firstOrNull {
+                it.name.equals(item.name.trim(), ignoreCase = true) &&
+                    it.unit.equals(item.unit.trim(), ignoreCase = true)
+            }
+        } else null
+        val resolvedId = if (item.id > 0L) item.id else (existingByNameAndUnit?.id ?: 0L)
+        val isNew = resolvedId == 0L
         val savedId = if (isNew) {
             materialDao.insertMaterial(item.copy(createdAt = now, updatedAt = now))
         } else {
-            materialDao.updateMaterial(item.copy(updatedAt = now))
-            item.id
+            materialDao.updateMaterial(
+                item.copy(
+                    id = resolvedId,
+                    createdAt = existingByNameAndUnit?.createdAt ?: item.createdAt,
+                    updatedAt = now
+                )
+            )
+            resolvedId
         }
         syncEngine.scheduleMaterialUpsert(savedId)
 
@@ -301,12 +314,14 @@ class SiteManagementRepository(
 
     suspend fun deleteMaterialTransaction(txId: Long) {
         val existing = materialDao.getTransactionById(txId)
+        val material = existing?.let { materialDao.getMaterialById(it.materialId) }
         val project = existing?.let { projectDao.getProjectById(it.projectId) }
         materialDao.deleteTransactionById(txId)
         if (existing != null && project != null) {
             val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            val matDocId = material?.let { FirestoreCloudSyncEngine.materialDocId(projSyncId, it) }.orEmpty()
             syncEngine.scheduleMaterialTransactionDelete(
-                FirestoreCloudSyncEngine.materialTxDocId(projSyncId, existing)
+                FirestoreCloudSyncEngine.materialTxDocId(projSyncId, matDocId, existing)
             )
         }
         onDataMutated?.invoke()
@@ -314,11 +329,25 @@ class SiteManagementRepository(
 
     suspend fun saveWorker(worker: WorkerEntity): Long {
         val now = System.currentTimeMillis()
-        val savedId = if (worker.id == 0L) {
+        val existingByNameAndRole = if (worker.id == 0L && worker.projectId > 0L) {
+            labourDao.getAllWorkersOnce().firstOrNull {
+                it.projectId == worker.projectId &&
+                    it.name.equals(worker.name.trim(), ignoreCase = true) &&
+                    it.roleType == worker.roleType
+            }
+        } else null
+        val resolvedId = if (worker.id > 0L) worker.id else (existingByNameAndRole?.id ?: 0L)
+        val savedId = if (resolvedId == 0L) {
             labourDao.insertWorker(worker.copy(createdAt = now, updatedAt = now))
         } else {
-            labourDao.updateWorker(worker.copy(updatedAt = now))
-            worker.id
+            labourDao.updateWorker(
+                worker.copy(
+                    id = resolvedId,
+                    createdAt = existingByNameAndRole?.createdAt ?: worker.createdAt,
+                    updatedAt = now
+                )
+            )
+            resolvedId
         }
         syncEngine.scheduleWorkerUpsert(savedId)
         onDataMutated?.invoke()
@@ -418,12 +447,14 @@ class SiteManagementRepository(
 
     suspend fun deleteWorkerPayment(paymentId: Long) {
         val existing = labourDao.getPaymentById(paymentId)
+        val worker = existing?.let { labourDao.getWorkerById(it.workerId) }
         val project = existing?.let { projectDao.getProjectById(it.projectId) }
         labourDao.deletePaymentById(paymentId)
         if (existing != null && project != null) {
             val projSyncId = FirestoreCloudSyncEngine.sanitizeId(project.syncId)
+            val wrkDocId = worker?.let { FirestoreCloudSyncEngine.workerDocId(projSyncId, it) }.orEmpty()
             syncEngine.scheduleWorkerPaymentDelete(
-                FirestoreCloudSyncEngine.workerPaymentDocId(projSyncId, existing)
+                FirestoreCloudSyncEngine.workerPaymentDocId(projSyncId, wrkDocId, existing)
             )
         }
         onDataMutated?.invoke()

@@ -121,7 +121,8 @@ class AppContainer(context: Context) {
             appContext = appContext,
             localUserDao = database.localUserDao(),
             preferences = themePreferences,
-            firestoreProfiles = firestoreProfiles
+            firestoreProfiles = firestoreProfiles,
+            syncEngine = cloudSyncEngine
         )
     }
 

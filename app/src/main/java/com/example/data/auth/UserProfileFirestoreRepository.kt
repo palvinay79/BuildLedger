@@ -79,12 +79,38 @@ class UserProfileFirestoreRepository(context: Context) {
         }
     }
 
+    suspend fun ensureUserProfile(
+        uid: String,
+        fullName: String,
+        email: String,
+        preferredCurrency: String,
+        preferredMeasurementUnit: String = "FEET",
+        countryIso: String = CountryCodeCatalog.defaultCountry.iso,
+        countryFlag: String = CountryCodeCatalog.defaultCountry.flag,
+        countryDialCode: String = CountryCodeCatalog.defaultCountry.dialCode,
+        phoneNumber: String = ""
+    ): Result<UserProfileDocument> = ensureProfileOnGoogleSignIn(
+        uid = uid,
+        fullName = fullName,
+        email = email,
+        preferredCurrency = preferredCurrency,
+        preferredMeasurementUnit = preferredMeasurementUnit,
+        countryIso = countryIso,
+        countryFlag = countryFlag,
+        countryDialCode = countryDialCode,
+        phoneNumber = phoneNumber
+    )
+
     suspend fun ensureProfileOnGoogleSignIn(
         uid: String,
         fullName: String,
         email: String,
         preferredCurrency: String,
-        preferredMeasurementUnit: String = "FEET"
+        preferredMeasurementUnit: String = "FEET",
+        countryIso: String = CountryCodeCatalog.defaultCountry.iso,
+        countryFlag: String = CountryCodeCatalog.defaultCountry.flag,
+        countryDialCode: String = CountryCodeCatalog.defaultCountry.dialCode,
+        phoneNumber: String = ""
     ): Result<UserProfileDocument> {
         val docRef = db.collection("users").document(uid)
         val safeName = fullName.trim().ifBlank { "Builder" }.take(100)
@@ -92,6 +118,10 @@ class UserProfileFirestoreRepository(context: Context) {
         val safeCurrency = preferredCurrency.trim().uppercase().take(8).ifBlank { "USD" }
         val safeUnit = preferredMeasurementUnit.trim().uppercase().take(24).ifBlank { "FEET" }
         val defaultCountry = CountryCodeCatalog.defaultCountry
+        val safeIso = countryIso.trim().take(4).ifBlank { defaultCountry.iso }
+        val safeFlag = countryFlag.trim().take(16).ifBlank { defaultCountry.flag }
+        val safeDial = countryDialCode.trim().take(8).ifBlank { defaultCountry.dialCode }
+        val safePhone = phoneNumber.trim().take(24)
 
         return try {
             val existing = docRef.get().await()
@@ -109,10 +139,10 @@ class UserProfileFirestoreRepository(context: Context) {
                         userId = uid,
                         fullName = safeName,
                         email = safeEmail,
-                        countryIso = defaultCountry.iso,
-                        countryFlag = defaultCountry.flag,
-                        countryDialCode = defaultCountry.dialCode,
-                        phoneNumber = "",
+                        countryIso = safeIso,
+                        countryFlag = safeFlag,
+                        countryDialCode = safeDial,
+                        phoneNumber = safePhone,
                         preferredCurrency = safeCurrency,
                         preferredMeasurementUnit = safeUnit
                     )
@@ -122,10 +152,10 @@ class UserProfileFirestoreRepository(context: Context) {
                     "userId" to uid,
                     "fullName" to safeName,
                     "email" to safeEmail,
-                    "countryIso" to defaultCountry.iso,
-                    "countryFlag" to defaultCountry.flag,
-                    "countryDialCode" to defaultCountry.dialCode,
-                    "phoneNumber" to "",
+                    "countryIso" to safeIso,
+                    "countryFlag" to safeFlag,
+                    "countryDialCode" to safeDial,
+                    "phoneNumber" to safePhone,
                     "preferredCurrency" to safeCurrency,
                     "preferredMeasurementUnit" to safeUnit,
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -137,10 +167,10 @@ class UserProfileFirestoreRepository(context: Context) {
                         userId = uid,
                         fullName = safeName,
                         email = safeEmail,
-                        countryIso = defaultCountry.iso,
-                        countryFlag = defaultCountry.flag,
-                        countryDialCode = defaultCountry.dialCode,
-                        phoneNumber = "",
+                        countryIso = safeIso,
+                        countryFlag = safeFlag,
+                        countryDialCode = safeDial,
+                        phoneNumber = safePhone,
                         preferredCurrency = safeCurrency,
                         preferredMeasurementUnit = safeUnit
                     )

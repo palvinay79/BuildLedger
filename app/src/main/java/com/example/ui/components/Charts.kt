@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,8 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,18 +133,25 @@ fun MonthlyExpenseChartCard(
             } else {
                 val maxVal = (points.maxOfOrNull { it.amount } ?: 1.0).coerceAtLeast(1.0)
                 val primaryStart = MaterialTheme.colorScheme.primary
-                val primaryEnd = Color(0xFFFB923C)
+                val primaryEnd = Color(0xFFFFA048)
                 val inactiveTop = MaterialTheme.colorScheme.surfaceContainerHigh
                 val inactiveBottom = MaterialTheme.colorScheme.surfaceContainerLow
                 val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                var animateIn by remember(points) { mutableStateOf(false) }
+                LaunchedEffect(points) { animateIn = true }
+                val revealScale by animateFloatAsState(
+                    targetValue = if (animateIn) 1f else 0.15f,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+                    label = "monthlyBarReveal"
+                )
 
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(152.dp)
+                        .height(156.dp)
                 ) {
                     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f), 0f)
-                    val topPad = 12f
+                    val topPad = 14f
                     val chartHeight = size.height - topPad - 4f
 
                     for (i in 0..2) {
@@ -155,14 +166,22 @@ fun MonthlyExpenseChartCard(
                     }
 
                     val slotWidth = size.width / points.size
-                    val barWidth = (slotWidth * 0.48f).coerceAtMost(32.dp.toPx())
-                    val radius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                    val barWidth = (slotWidth * 0.50f).coerceAtMost(34.dp.toPx())
+                    val radius = CornerRadius(11.dp.toPx(), 11.dp.toPx())
 
                     points.forEachIndexed { idx, point ->
-                        val fraction = (point.amount / maxVal).toFloat().coerceIn(0f, 1f)
+                        val fraction = (point.amount / maxVal).toFloat().coerceIn(0f, 1f) * revealScale
                         val barH = (chartHeight * fraction).coerceAtLeast(if (point.amount > 0) 10f else 4f)
                         val left = idx * slotWidth + (slotWidth - barWidth) / 2f
                         val top = topPad + (chartHeight - barH)
+                        if (idx == selectedIndex && point.amount > 0.0) {
+                            drawRoundRect(
+                                color = primaryStart.copy(alpha = 0.22f),
+                                topLeft = Offset(left - 3.dp.toPx(), top - 2.dp.toPx()),
+                                size = Size(barWidth + 6.dp.toPx(), barH + 2.dp.toPx()),
+                                cornerRadius = CornerRadius(13.dp.toPx(), 13.dp.toPx())
+                            )
+                        }
                         val brush = if (idx == selectedIndex) {
                             Brush.verticalGradient(listOf(primaryEnd, primaryStart), startY = top, endY = top + barH)
                         } else {

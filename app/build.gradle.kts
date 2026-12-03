@@ -80,6 +80,26 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+// Prevent benign KSP2 teardown race on AWT-EventQueue-0 (BinaryFileTypeDecompilers) from printing NPEs
+tasks.matching { it.name.startsWith("ksp") }.configureEach {
+  doFirst {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+      val isKspAwtDisposalNpe =
+        thread.name.startsWith("AWT-EventQueue") &&
+          throwable is NullPointerException &&
+          throwable.stackTrace.any { it.className.startsWith("ksp.com.intellij.openapi.fileTypes.BinaryFileTypeDecompilers") }
+      if (!isKspAwtDisposalNpe) {
+        if (previous != null) {
+          previous.uncaughtException(thread, throwable)
+        } else {
+          throwable.printStackTrace(System.err)
+        }
+      }
+    }
+  }
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {

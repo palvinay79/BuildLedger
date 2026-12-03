@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class AuthMode {
-    LOGIN, REGISTER
+    LOGIN,
+    REGISTER
 }
 
 data class AuthUiState(
@@ -62,8 +63,7 @@ class AuthViewModel(
     }
 
     fun updatePhoneNumber(value: String) {
-        val filtered = value.filter { it.isDigit() || it == ' ' || it == '-' }.take(18)
-        _uiState.update { it.copy(phoneNumber = filtered, errorMessage = null) }
+        _uiState.update { it.copy(phoneNumber = value, errorMessage = null) }
     }
 
     fun updatePassword(value: String) {
@@ -82,8 +82,7 @@ class AuthViewModel(
     }
 
     fun signInWithGoogle(activityContext: Context) {
-        if (_uiState.value.isLoading || _uiState.value.isGoogleLoading) return
-        // Cancel any in-flight silent credential request so it never collides with interactive sign-in
+        if (_uiState.value.isGoogleLoading || _uiState.value.isLoading) return
         silentSignInJob?.cancel()
         silentSignInJob = null
         viewModelScope.launch {
@@ -95,7 +94,7 @@ class AuthViewModel(
                 AuthResult.Cancelled -> _uiState.update {
                     it.copy(
                         isGoogleLoading = false,
-                        errorMessage = "Sign-in was cancelled. Please select a Google account to continue."
+                        errorMessage = "Sign-in was cancelled. Please select a Google account or sign in with email."
                     )
                 }
                 is AuthResult.Error -> _uiState.update {
@@ -108,6 +107,8 @@ class AuthViewModel(
     fun submitCredentials() {
         val current = _uiState.value
         if (current.isLoading || current.isGoogleLoading) return
+        silentSignInJob?.cancel()
+        silentSignInJob = null
 
         if (current.mode == AuthMode.REGISTER && current.password != current.confirmPassword) {
             _uiState.update { it.copy(errorMessage = "Passwords do not match.") }
@@ -116,10 +117,12 @@ class AuthViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = if (current.mode == AuthMode.LOGIN) {
-                authRepository.loginLocalAccount(current.email, current.password)
-            } else {
-                authRepository.registerLocalAccount(
+            val result = when (current.mode) {
+                AuthMode.LOGIN -> authRepository.loginLocalAccount(
+                    email = current.email,
+                    password = current.password
+                )
+                AuthMode.REGISTER -> authRepository.registerLocalAccount(
                     fullName = current.fullName,
                     email = current.email,
                     country = current.selectedCountry,
@@ -129,9 +132,16 @@ class AuthViewModel(
             }
             when (result) {
                 is AuthResult.Success -> _uiState.update {
-                    AuthUiState(mode = AuthMode.LOGIN)
+                    it.copy(
+                        isLoading = false,
+                        password = "",
+                        confirmPassword = "",
+                        errorMessage = null
+                    )
                 }
-                AuthResult.Cancelled -> _uiState.update { it.copy(isLoading = false) }
+                AuthResult.Cancelled -> _uiState.update {
+                    it.copy(isLoading = false)
+                }
                 is AuthResult.Error -> _uiState.update {
                     it.copy(isLoading = false, errorMessage = result.message)
                 }

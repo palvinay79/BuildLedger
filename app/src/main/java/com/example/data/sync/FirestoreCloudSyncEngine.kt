@@ -1,6 +1,10 @@
 package com.example.data.sync
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.example.R
 import com.example.data.auth.OperationType
 import com.example.data.auth.handleFirestoreError
@@ -50,18 +54,95 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
+/**
+ * Production [RemoteUserStore] backed by Firebase Cloud Firestore under `/users/{uid}/...`.
+ */
+class FirestoreRemoteUserStore(
+    private val db: FirebaseFirestore
+) : RemoteUserStore {
+
+    private fun userRoot(uid: String): DocumentReference = db.collection("users").document(uid)
+
+    override suspend fun getCollection(
+        uid: String,
+        collectionName: String
+    ): List<Pair<String, Map<String, Any?>>> {
+        val snap = userRoot(uid).collection(collectionName).get().await()
+        return snap.documents.mapNotNull { doc ->
+            val data = doc.data ?: return@mapNotNull null
+            doc.id to data
+        }
+    }
+
+    override suspend fun getDocument(
+        uid: String,
+        collectionName: String,
+        docId: String
+    ): Map<String, Any?>? {
+        val snap = userRoot(uid).collection(collectionName).document(docId).get().await()
+        return if (snap.exists()) snap.data else null
+    }
+
+    override suspend fun upsertDocument(
+        uid: String,
+        collectionName: String,
+        docId: String,
+        createMap: Map<String, Any>,
+        updateMap: Map<String, Any>
+    ) {
+        val docRef = userRoot(uid).collection(collectionName).document(docId)
+        val existing = docRef.get().await()
+        if (existing.exists()) {
+            val remoteUpdated = (existing.data?.get("clientUpdatedAt") as? Number)?.toLong() ?: 0L
+            val localUpdated = (updateMap["clientUpdatedAt"] as? Number)?.toLong() ?: Long.MAX_VALUE
+            if (localUpdated >= remoteUpdated) {
+                docRef.update(updateMap).await()
+            }
+        } else {
+            docRef.set(createMap).await()
+        }
+    }
+
+    override suspend fun deleteDocument(uid: String, collectionName: String, docId: String) {
+        userRoot(uid).collection(collectionName).document(docId).delete().await()
+    }
+
+    override suspend fun deleteByProjectSyncId(
+        uid: String,
+        collectionName: String,
+        projectSyncId: String
+    ) {
+        val snap = userRoot(uid)
+            .collection(collectionName)
+            .whereEqualTo("projectSyncId", projectSyncId)
+            .get()
+            .await()
+        for (doc in snap.documents) {
+            doc.reference.delete().await()
+        }
+    }
+}
+
 class FirestoreCloudSyncEngine(
     context: Context,
     private val database: BuildLedgerDatabase,
-    private val notificationSettingsRepository: NotificationSettingsRepository
+    private val notificationSettingsRepository: NotificationSettingsRepository,
+    customRemoteStore: RemoteUserStore? = null
 ) : CloudSyncEngine {
 
     private val appContext = context.applicationContext
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
-        appContext.getString(R.string.firestore_database_id)
-    )
+    private val remoteStore: RemoteUserStore by lazy {
+        customRemoteStore ?: FirestoreRemoteUserStore(
+            FirebaseFirestore.getInstance(
+                appContext.getString(R.string.firestore_database_id)
+            )
+        )
+    }
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
+    private val syncMetaPrefs by lazy {
+        appContext.getSharedPreferences(SYNC_META_PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     private val projectDao = database.projectDao()
     private val categoryDao = database.categoryDao()
@@ -73,47 +154,213 @@ class FirestoreCloudSyncEngine(
     private val reminderDao = database.reminderDao()
 
     @Volatile
+    private var activeSessionUid: String? = null
+
+    @Volatile
+    private var pendingLegacyUidToMigrate: String? = null
+
+    @Volatile
     private var onSyncCompletedListener: (suspend (String) -> Unit)? = null
 
     private val _status = MutableStateFlow(CloudSyncStatus())
     override val status: StateFlow<CloudSyncStatus> = _status.asStateFlow()
 
     override val isEnabled: Boolean
-        get() = Firebase.auth.currentUser != null
+        get() = currentUid() != null
+
+    init {
+        registerConnectivityMonitor()
+    }
 
     override fun setOnSyncCompletedListener(listener: (suspend (String) -> Unit)?) {
         onSyncCompletedListener = listener
     }
 
-    override fun updateAccountMode(isGoogleAccount: Boolean) {
-        if (!isGoogleAccount) {
+    override fun setAuthenticatedUser(uid: String?, isGoogleAccount: Boolean) {
+        val firebaseUid = runCatching {
+            Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+        val cleanUid = firebaseUid ?: uid?.trim()?.takeIf { it.isNotBlank() }
+        activeSessionUid = cleanUid
+        if (cleanUid != null) {
+            if (_status.value.state == CloudSyncState.LOCAL_ONLY) {
+                _status.value = CloudSyncStatus(
+                    state = CloudSyncState.IDLE,
+                    summary = "Ready to sync with Firebase Cloud"
+                )
+            }
+        } else {
             _status.value = CloudSyncStatus(
-                state = CloudSyncState.LOCAL_ONLY,
-                summary = "Stored locally on this device"
+                state = CloudSyncState.IDLE,
+                summary = ""
             )
-        } else if (_status.value.state == CloudSyncState.LOCAL_ONLY) {
-            _status.value = CloudSyncStatus(state = CloudSyncState.IDLE)
         }
     }
 
-    private fun currentUid(): String? = Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+    override fun recordLegacyUidForMigration(legacyUid: String, targetFirebaseUid: String) {
+        val cleanLegacy = legacyUid.trim()
+        val cleanTarget = targetFirebaseUid.trim()
+        if (cleanLegacy.isNotBlank() && cleanTarget.isNotBlank() && cleanLegacy != cleanTarget) {
+            pendingLegacyUidToMigrate = cleanLegacy
+            syncMetaPrefs.edit()
+                .putString("legacy_uid_for_$cleanTarget", cleanLegacy)
+                .apply()
+        }
+    }
 
-    private fun userRoot(uid: String): DocumentReference = db.collection("users").document(uid)
+    override fun updateAccountMode(isGoogleAccount: Boolean) {
+        // Both Google Sign-In and Email/Password authenticated users now store and sync
+        // their primary data in Firebase Cloud Firestore under Firebase.auth.currentUser.uid.
+        if (currentUid() != null || isGoogleAccount) {
+            if (_status.value.state == CloudSyncState.LOCAL_ONLY) {
+                _status.value = CloudSyncStatus(
+                    state = CloudSyncState.IDLE,
+                    summary = "Ready to sync with Firebase Cloud"
+                )
+            }
+        }
+    }
+
+    override fun onConnectivityRestored() {
+        val uid = currentUid() ?: return
+        syncScope.launch {
+            runCatching {
+                syncAll()
+            }
+        }
+    }
+
+    private fun registerConnectivityMonitor() {
+        runCatching {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(
+                request,
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        onConnectivityRestored()
+                    }
+
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities
+                    ) {
+                        if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                            onConnectivityRestored()
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun currentUid(): String? {
+        runCatching {
+            Firebase.auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+        }.getOrNull()?.let { return it }
+        return activeSessionUid?.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun hasPendingLocalChanges(uid: String): Boolean {
+        if (projectDao.getUnsyncedProjectsOnce().isNotEmpty()) return true
+        if (expenseDao.getUnsyncedExpensesWithDetailsOnce().isNotEmpty()) return true
+        if (categoryDao.getUnsyncedCustomCategoriesOnce().isNotEmpty()) return true
+        return false
+    }
+
+    /**
+     * Ensures cross-account local cache isolation on shared devices while strictly
+     * preserving and migrating any local data associated with previous deterministic (`usr_...`)
+     * or legacy local user IDs into the user's real Firebase Auth UID.
+     */
+    private suspend fun prepareUserCacheForUid(uid: String) {
+        val lastUid = syncMetaPrefs.getString(KEY_LAST_SYNCED_UID, null)?.takeIf { it.isNotBlank() }
+        val recordedLegacyUid = pendingLegacyUidToMigrate
+            ?: syncMetaPrefs.getString("legacy_uid_for_$uid", null)?.takeIf { it.isNotBlank() }
+
+        val isLegacyUpgradeForCurrentUser =
+            (recordedLegacyUid != null && (lastUid == null || lastUid == recordedLegacyUid)) ||
+                (lastUid != null && lastUid != uid && lastUid.startsWith("usr_") && !uid.startsWith("usr_"))
+
+        if (isLegacyUpgradeForCurrentUser) {
+            val oldUid = recordedLegacyUid ?: lastUid.orEmpty()
+            // Re-mark all local records for migration under the real Firebase UID without deleting any local data
+            projectDao.markAllProjectsForMigration(SyncStatus.PENDING_UPLOAD)
+            expenseDao.markAllExpensesForMigration(SyncStatus.PENDING_UPLOAD)
+            categoryDao.markAllCustomCategoriesForMigration(SyncStatus.PENDING_UPLOAD)
+            reminderDao.claimUnassignedReminders(uid, oldUid)
+            notificationDao.claimUnassignedNotifications(uid, oldUid)
+            pendingLegacyUidToMigrate = null
+            syncMetaPrefs.edit().remove("legacy_uid_for_$uid").apply()
+            return
+        }
+
+        if (lastUid != null && lastUid != uid) {
+            val unsyncedProjects = projectDao.getUnsyncedProjectsOnce()
+            val unsyncedExpenses = expenseDao.getUnsyncedExpensesWithDetailsOnce()
+            if (unsyncedProjects.isEmpty() && unsyncedExpenses.isEmpty()) {
+                // Previous user's records were 100% verified as SYNCED in Firestore.
+                // Clear synced cache so the previous user's projects/expenses do not leak into the new user's session.
+                projectDao.deleteAllSyncedProjects(SyncStatus.SYNCED)
+                for (cat in categoryDao.getCustomCategoriesOnce()) {
+                    if (cat.syncStatus == SyncStatus.SYNCED) {
+                        categoryDao.deleteCategory(cat)
+                    }
+                }
+                for (cur in customCurrencyDao.getAllOnce()) {
+                    customCurrencyDao.deleteByCode(cur.code)
+                }
+            }
+        }
+    }
+
+    override suspend fun migrateLocalDataToFirestore(uid: String?): Result<CloudMigrationReport> =
+        syncMutex.withLock {
+            val resolvedUid = uid?.trim()?.takeIf { it.isNotBlank() } ?: currentUid()
+                ?: return@withLock Result.failure(IllegalStateException("No authenticated user UID available for migration"))
+            activeSessionUid = resolvedUid
+            return@withLock try {
+                prepareUserCacheForUid(resolvedUid)
+                // Reconcile remote records first when list access is available so any local record
+                // that already exists in Firestore adopts its canonical syncId instead of creating
+                // a duplicate Firestore document.
+                runCatching { pullAllForUser(resolvedUid) }
+                val report = executeLocalToCloudMigration(resolvedUid)
+                syncMetaPrefs.edit().putString(KEY_LAST_SYNCED_UID, resolvedUid).apply()
+                Result.success(report)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.WRITE, "users/$resolvedUid")
+                Result.failure(e)
+            }
+        }
 
     override suspend fun syncAll(): Result<String> = syncMutex.withLock {
         val uid = currentUid()
         if (uid == null) {
             _status.value = CloudSyncStatus(
-                state = CloudSyncState.LOCAL_ONLY,
-                summary = "Stored locally on this device"
+                state = CloudSyncState.IDLE,
+                summary = "Sign in to sync with Firebase Cloud"
             )
-            return@withLock Result.success("Local storage only")
+            return@withLock Result.success("No active user session")
         }
 
         _status.value = _status.value.copy(state = CloudSyncState.SYNCING, errorMessage = null)
         return@withLock try {
+            prepareUserCacheForUid(uid)
+            // Step 1: Pull and reconcile remote records under /users/{uid}/... first.
+            // If a local record is unsynced and newer than remote, pullAllForUser preserves the local
+            // version so Step 2 pushes it; if an identical natural-key record already exists in Firestore,
+            // pullAllForUser links the local row to the canonical remote syncId without duplicating it.
             val pulled = pullAllForUser(uid)
-            val pushed = pushAllForUser(uid)
+            // Step 2: Push all unsynced/pending local records to Firestore and mark them SYNCED.
+            val migrationReport = executeLocalToCloudMigration(uid)
+            val pushed = migrationReport.totalMigratedRecords
+            syncMetaPrefs.edit().putString(KEY_LAST_SYNCED_UID, uid).apply()
             runCatching { onSyncCompletedListener?.invoke(uid) }
             val summary = buildSummary(pulled, pushed)
             _status.value = CloudSyncStatus(
@@ -139,7 +386,9 @@ class FirestoreCloudSyncEngine(
     override suspend fun pushPendingChanges(): Result<Unit> = syncMutex.withLock {
         val uid = currentUid() ?: return@withLock Result.success(Unit)
         return@withLock try {
-            pushAllForUser(uid)
+            executeLocalToCloudMigration(uid)
+            syncMetaPrefs.edit().putString(KEY_LAST_SYNCED_UID, uid).apply()
+            markSyncedNow()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -153,6 +402,8 @@ class FirestoreCloudSyncEngine(
         val uid = currentUid() ?: return@withLock Result.success(Unit)
         return@withLock try {
             pullAllForUser(uid)
+            syncMetaPrefs.edit().putString(KEY_LAST_SYNCED_UID, uid).apply()
+            markSyncedNow()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -185,15 +436,14 @@ class FirestoreCloudSyncEngine(
         val docId = sanitizeId(projectSyncId)
         syncScope.launch {
             runCatching {
-                val root = userRoot(uid)
-                root.collection("projects").document(docId).delete().await()
+                remoteStore.deleteDocument(uid, "projects", docId)
                 // Also clean up dependent cloud records for that project
-                deleteByProjectSyncId(root, "expenses", docId)
-                deleteByProjectSyncId(root, "materials", docId)
-                deleteByProjectSyncId(root, "material_transactions", docId)
-                deleteByProjectSyncId(root, "workers", docId)
-                deleteByProjectSyncId(root, "worker_attendance", docId)
-                deleteByProjectSyncId(root, "worker_payments", docId)
+                remoteStore.deleteByProjectSyncId(uid, "expenses", docId)
+                remoteStore.deleteByProjectSyncId(uid, "materials", docId)
+                remoteStore.deleteByProjectSyncId(uid, "material_transactions", docId)
+                remoteStore.deleteByProjectSyncId(uid, "workers", docId)
+                remoteStore.deleteByProjectSyncId(uid, "worker_attendance", docId)
+                remoteStore.deleteByProjectSyncId(uid, "worker_payments", docId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -208,6 +458,9 @@ class FirestoreCloudSyncEngine(
             runCatching {
                 val detail = expenseDao.getExpenseById(expenseId) ?: return@launch
                 val project = detail.project ?: projectDao.getProjectById(detail.expense.projectId) ?: return@launch
+                if (project.syncStatus != SyncStatus.SYNCED) {
+                    pushProjectDoc(uid, project)
+                }
                 pushExpenseDoc(uid, detail, sanitizeId(project.syncId))
                 markSyncedNow()
             }.onFailure { err ->
@@ -222,7 +475,7 @@ class FirestoreCloudSyncEngine(
         val docId = sanitizeId(expenseSyncId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("expenses").document(docId).delete().await()
+                remoteStore.deleteDocument(uid, "expenses", docId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -252,7 +505,7 @@ class FirestoreCloudSyncEngine(
         val docId = sanitizeId(categorySyncId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("custom_categories").document(docId).delete().await()
+                remoteStore.deleteDocument(uid, "custom_categories", docId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -282,7 +535,7 @@ class FirestoreCloudSyncEngine(
         val clean = sanitizeId(code.trim().uppercase(Locale.US))
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("custom_currencies").document(clean).delete().await()
+                remoteStore.deleteDocument(uid, "custom_currencies", clean)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -297,6 +550,9 @@ class FirestoreCloudSyncEngine(
             runCatching {
                 val item = materialDao.getMaterialById(materialId) ?: return@launch
                 val project = projectDao.getProjectById(item.projectId) ?: return@launch
+                if (project.syncStatus != SyncStatus.SYNCED) {
+                    pushProjectDoc(uid, project)
+                }
                 pushMaterialDoc(uid, item, sanitizeId(project.syncId))
                 markSyncedNow()
             }.onFailure { err ->
@@ -311,7 +567,7 @@ class FirestoreCloudSyncEngine(
         val cleanDocId = sanitizeId(docId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("materials").document(cleanDocId).delete().await()
+                remoteStore.deleteDocument(uid, "materials", cleanDocId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -343,7 +599,7 @@ class FirestoreCloudSyncEngine(
         val cleanDocId = sanitizeId(docId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("material_transactions").document(cleanDocId).delete().await()
+                remoteStore.deleteDocument(uid, "material_transactions", cleanDocId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -358,6 +614,9 @@ class FirestoreCloudSyncEngine(
             runCatching {
                 val worker = labourDao.getWorkerById(workerId) ?: return@launch
                 val project = projectDao.getProjectById(worker.projectId) ?: return@launch
+                if (project.syncStatus != SyncStatus.SYNCED) {
+                    pushProjectDoc(uid, project)
+                }
                 pushWorkerDoc(uid, worker, sanitizeId(project.syncId))
                 markSyncedNow()
             }.onFailure { err ->
@@ -372,7 +631,7 @@ class FirestoreCloudSyncEngine(
         val cleanDocId = sanitizeId(docId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("workers").document(cleanDocId).delete().await()
+                remoteStore.deleteDocument(uid, "workers", cleanDocId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -404,7 +663,7 @@ class FirestoreCloudSyncEngine(
         val cleanDocId = sanitizeId(docId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("worker_attendance").document(cleanDocId).delete().await()
+                remoteStore.deleteDocument(uid, "worker_attendance", cleanDocId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -436,7 +695,7 @@ class FirestoreCloudSyncEngine(
         val cleanDocId = sanitizeId(docId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("worker_payments").document(cleanDocId).delete().await()
+                remoteStore.deleteDocument(uid, "worker_payments", cleanDocId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -465,7 +724,7 @@ class FirestoreCloudSyncEngine(
         val docId = sanitizeId(reminderSyncId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("reminders").document(docId).delete().await()
+                remoteStore.deleteDocument(uid, "reminders", docId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -494,7 +753,7 @@ class FirestoreCloudSyncEngine(
         val docId = sanitizeId(notificationSyncId)
         syncScope.launch {
             runCatching {
-                userRoot(uid).collection("notifications").document(docId).delete().await()
+                remoteStore.deleteDocument(uid, "notifications", docId)
                 markSyncedNow()
             }.onFailure { err ->
                 if (err is CancellationException) throw err
@@ -519,24 +778,35 @@ class FirestoreCloudSyncEngine(
     }
 
     // -------------------------------------------------------------------------
-    // Full Pull (Cloud -> Room) & Full Push (Room -> Cloud)
+    // Full Pull (Cloud -> Room) & Full Migration/Push (Room -> Cloud)
     // -------------------------------------------------------------------------
+
+    private fun projectNaturalSignature(
+        name: String,
+        projectType: String,
+        clientName: String,
+        startDateMillis: Long,
+        estimatedBudget: Double
+    ): String {
+        val base = SyncConflictAndMigrationHelper.projectSignature(name, startDateMillis, estimatedBudget)
+        return "$base|${projectType.trim().lowercase(Locale.US)}|${clientName.trim().lowercase(Locale.US)}"
+    }
 
     private suspend fun pullAllForUser(uid: String): Int {
         var mergedCount = 0
-        val root = userRoot(uid)
 
         // 1. Custom Categories
-        val catSnap = root.collection("custom_categories").get().await()
-        for (doc in catSnap.documents) {
-            val data = doc.data ?: continue
+        val catDocs = remoteStore.getCollection(uid, "custom_categories")
+        for ((docId, data) in catDocs) {
+            val remoteSyncId = sanitizeId((data["syncId"] as? String)?.ifBlank { docId } ?: docId)
             val name = (data["name"] as? String)?.trim().orEmpty()
             if (name.isEmpty()) continue
-            if (categoryDao.getByName(name) == null) {
+            val existing = categoryDao.getByName(name)
+            if (existing == null) {
                 runCatching {
                     categoryDao.insertCategory(
                         CategoryEntity(
-                            syncId = (data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id,
+                            syncId = remoteSyncId,
                             name = name,
                             iconKey = (data["iconKey"] as? String).orEmpty().ifBlank { "custom" },
                             colorHex = (data["colorHex"] as? Number)?.toLong() ?: 0xFFC8521D,
@@ -547,17 +817,19 @@ class FirestoreCloudSyncEngine(
                     )
                     mergedCount++
                 }
+            } else if (!existing.isDefault) {
+                categoryDao.updateCategorySyncIdAndStatus(existing.id, remoteSyncId, SyncStatus.SYNCED)
             }
         }
 
         // 2. Custom Currencies
-        val curSnap = root.collection("custom_currencies").get().await()
-        for (doc in curSnap.documents) {
-            val data = doc.data ?: continue
+        val curDocs = remoteStore.getCollection(uid, "custom_currencies")
+        for ((_, data) in curDocs) {
             val code = (data["code"] as? String)?.trim()?.uppercase(Locale.US).orEmpty()
             val symbol = (data["symbol"] as? String).orEmpty()
             val name = (data["name"] as? String).orEmpty()
             if (code.length !in 2..6 || symbol.isBlank() || name.isBlank()) continue
+            val alreadyExists = customCurrencyDao.getAllOnce().any { it.code.equals(code, ignoreCase = true) }
             customCurrencyDao.upsert(
                 CustomCurrencyEntity(
                     code = code,
@@ -566,90 +838,212 @@ class FirestoreCloudSyncEngine(
                     createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
                 )
             )
-            mergedCount++
+            if (!alreadyExists) mergedCount++
         }
 
         // 3. Projects
         val projectSyncToLocalId = mutableMapOf<String, Long>()
-        projectDao.getAllProjectsOnce().forEach { projectSyncToLocalId[sanitizeId(it.syncId)] = it.id }
+        val allLocalProjects = projectDao.getAllProjectsOnce().toMutableList()
+        allLocalProjects.forEach { projectSyncToLocalId[sanitizeId(it.syncId)] = it.id }
 
-        val projSnap = root.collection("projects").get().await()
-        for (doc in projSnap.documents) {
-            val data = doc.data ?: continue
-            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+        val projDocs = remoteStore.getCollection(uid, "projects")
+        // Sort remote project documents by clientUpdatedAt descending so canonical/latest syncId is processed first
+        val sortedProjDocs = projDocs.sortedByDescending { (_, data) ->
+            (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
+        }
+        for ((docId, data) in sortedProjDocs) {
+            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { docId } ?: docId)
             val remoteUpdated = (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
-            val existing = projectDao.getProjectBySyncId(syncId)
+            val remoteName = (data["name"] as? String)?.ifBlank { "Untitled Project" } ?: "Untitled Project"
+            val remoteType = (data["projectType"] as? String).orEmpty()
+            val remoteClient = (data["clientName"] as? String).orEmpty()
+            val remoteStart = (data["startDateMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
+            val remoteBudget = (data["estimatedBudget"] as? Number)?.toDouble() ?: 0.0
+            val remoteSig = projectNaturalSignature(
+                name = remoteName,
+                projectType = remoteType,
+                clientName = remoteClient,
+                startDateMillis = remoteStart,
+                estimatedBudget = remoteBudget
+            )
+
+            // Match by exact (or sanitized) syncId first; if not found, match an existing local twin
+            // with the same natural project signature so pre-migration local projects adopt the canonical
+            // remote syncId instead of inserting a duplicate second project row.
+            val existingBySyncId = projectDao.getProjectBySyncId(syncId)
+                ?: allLocalProjects.firstOrNull { sanitizeId(it.syncId) == syncId }
+            val existingByNaturalTwin = if (existingBySyncId == null) {
+                allLocalProjects.firstOrNull { local ->
+                    projectNaturalSignature(
+                        name = local.name,
+                        projectType = local.projectType,
+                        clientName = local.clientName,
+                        startDateMillis = local.startDateMillis,
+                        estimatedBudget = local.estimatedBudget
+                    ) == remoteSig
+                }
+            } else null
+
+            val existing = existingBySyncId ?: existingByNaturalTwin
+            val canonicalSyncId = if (existingBySyncId != null) {
+                syncId
+            } else if (existingByNaturalTwin != null && existingByNaturalTwin.syncStatus == SyncStatus.SYNCED) {
+                // Local row was already synced under a canonical syncId; map this duplicate remote docId
+                // to the same local project ID without inserting a second project row in Room!
+                projectSyncToLocalId[syncId] = existingByNaturalTwin.id
+                if (remoteUpdated > existingByNaturalTwin.updatedAt) {
+                    val updatedExisting = ProjectEntity(
+                        id = existingByNaturalTwin.id,
+                        syncId = sanitizeId(existingByNaturalTwin.syncId),
+                        name = remoteName,
+                        projectType = remoteType,
+                        address = (data["address"] as? String).orEmpty(),
+                        clientName = remoteClient,
+                        contactNumber = (data["contactNumber"] as? String).orEmpty(),
+                        startDateMillis = remoteStart,
+                        expectedCompletionDateMillis = (data["expectedCompletionDateMillis"] as? Number)?.toLong()
+                            ?: existingByNaturalTwin.expectedCompletionDateMillis,
+                        estimatedBudget = remoteBudget,
+                        currencyCode = (data["currencyCode"] as? String)?.ifBlank { "USD" } ?: "USD",
+                        description = (data["description"] as? String).orEmpty(),
+                        isArchived = (data["archived"] as? Boolean) ?: false,
+                        createdAt = existingByNaturalTwin.createdAt,
+                        updatedAt = remoteUpdated,
+                        syncStatus = SyncStatus.SYNCED
+                    )
+                    projectDao.updateProject(updatedExisting)
+                    val idx = allLocalProjects.indexOfFirst { it.id == existingByNaturalTwin.id }
+                    if (idx >= 0) allLocalProjects[idx] = updatedExisting
+                }
+                continue
+            } else {
+                syncId
+            }
+
             val entity = ProjectEntity(
                 id = existing?.id ?: 0L,
-                syncId = syncId,
-                name = (data["name"] as? String)?.ifBlank { "Untitled Project" } ?: "Untitled Project",
-                projectType = (data["projectType"] as? String).orEmpty(),
+                syncId = canonicalSyncId,
+                name = remoteName,
+                projectType = remoteType,
                 address = (data["address"] as? String).orEmpty(),
-                clientName = (data["clientName"] as? String).orEmpty(),
+                clientName = remoteClient,
                 contactNumber = (data["contactNumber"] as? String).orEmpty(),
-                startDateMillis = (data["startDateMillis"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                startDateMillis = remoteStart,
                 expectedCompletionDateMillis = (data["expectedCompletionDateMillis"] as? Number)?.toLong()
                     ?: System.currentTimeMillis(),
-                estimatedBudget = (data["estimatedBudget"] as? Number)?.toDouble() ?: 0.0,
+                estimatedBudget = remoteBudget,
                 currencyCode = (data["currencyCode"] as? String)?.ifBlank { "USD" } ?: "USD",
                 description = (data["description"] as? String).orEmpty(),
                 isArchived = (data["archived"] as? Boolean) ?: false,
-                createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: (existing?.createdAt ?: System.currentTimeMillis()),
                 updatedAt = if (remoteUpdated > 0L) remoteUpdated else System.currentTimeMillis(),
                 syncStatus = SyncStatus.SYNCED
             )
+
             val localId = if (existing == null) {
                 mergedCount++
-                projectDao.insertProject(entity)
-            } else if (remoteUpdated >= existing.updatedAt) {
+                val insertedId = projectDao.insertProject(entity)
+                allLocalProjects.add(entity.copy(id = insertedId))
+                insertedId
+            } else if (existingByNaturalTwin != null && existing.syncStatus != SyncStatus.SYNCED) {
+                // Unsynced local twin of an existing cloud project: adopt canonical remote syncId
+                if (remoteUpdated >= existing.updatedAt) {
+                    projectDao.updateProject(entity)
+                    val idx = allLocalProjects.indexOfFirst { it.id == existing.id }
+                    if (idx >= 0) allLocalProjects[idx] = entity
+                } else {
+                    // Local twin has newer offline edits: adopt canonical remote syncId and keep PENDING_UPLOAD
+                    val adopted = existing.copy(syncId = canonicalSyncId, syncStatus = SyncStatus.PENDING_UPLOAD)
+                    projectDao.updateProject(adopted)
+                    val idx = allLocalProjects.indexOfFirst { it.id == existing.id }
+                    if (idx >= 0) allLocalProjects[idx] = adopted
+                }
+                existing.id
+            } else if (remoteUpdated > existing.updatedAt ||
+                (remoteUpdated == existing.updatedAt && existing.syncStatus == SyncStatus.SYNCED)
+            ) {
                 projectDao.updateProject(entity)
+                val idx = allLocalProjects.indexOfFirst { it.id == existing.id }
+                if (idx >= 0) allLocalProjects[idx] = entity
                 existing.id
             } else {
                 existing.id
             }
             projectSyncToLocalId[syncId] = localId
+            projectSyncToLocalId[canonicalSyncId] = localId
         }
 
         // 4. Expenses
-        val expSnap = root.collection("expenses").get().await()
-        for (doc in expSnap.documents) {
-            val data = doc.data ?: continue
-            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+        val allLocalExpenses = expenseDao.getAllExpensesWithDetailsOnce().toMutableList()
+        val expDocs = remoteStore.getCollection(uid, "expenses")
+        for ((docId, data) in expDocs) {
+            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { docId } ?: docId)
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty())
             val localProjectId = projectSyncToLocalId[projSyncId] ?: continue
             val remoteUpdated = (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
-            val existing = expenseDao.getExpenseBySyncId(syncId)
-            if (existing != null && existing.expense.updatedAt > remoteUpdated) continue
+            val remoteTitle = (data["title"] as? String)?.ifBlank { "Expense" } ?: "Expense"
+            val remoteSupplier = (data["supplierName"] as? String).orEmpty()
+            val remoteDate = (data["expenseDateMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
+            val remoteTotal = (data["totalAmount"] as? Number)?.toDouble() ?: 0.0
+            val remoteTotalCents = kotlin.math.round(remoteTotal * 100.0).toLong()
+
+            val existingBySyncId = expenseDao.getExpenseBySyncId(syncId)
+                ?: allLocalExpenses.firstOrNull { sanitizeId(it.expense.syncId) == syncId }
+            val existingByNaturalTwin = if (existingBySyncId == null) {
+                allLocalExpenses.firstOrNull { detail ->
+                    val e = detail.expense
+                    e.projectId == localProjectId &&
+                        e.title.trim().equals(remoteTitle.trim(), ignoreCase = true) &&
+                        e.supplierName.trim().equals(remoteSupplier.trim(), ignoreCase = true) &&
+                        e.expenseDateMillis == remoteDate &&
+                        kotlin.math.round(e.totalAmount * 100.0).toLong() == remoteTotalCents
+                }
+            } else null
+
+            val existing = existingBySyncId ?: existingByNaturalTwin
+            if (existing != null && existing.expense.updatedAt > remoteUpdated) {
+                if (existingByNaturalTwin != null && existing.expense.syncStatus != SyncStatus.SYNCED) {
+                    // Adopt remote canonical syncId so pushing updates the existing document rather than duplicating
+                    expenseDao.updateExpenseSyncIdAndStatus(existing.expense.id, syncId, SyncStatus.PENDING_UPLOAD)
+                }
+                continue
+            }
+            if (existingByNaturalTwin != null && existingByNaturalTwin.expense.syncStatus == SyncStatus.SYNCED &&
+                existingByNaturalTwin.expense.updatedAt >= remoteUpdated
+            ) {
+                continue
+            }
 
             val categoryName = (data["categoryName"] as? String).orEmpty().ifBlank { "Miscellaneous" }
             val category = categoryDao.getByName(categoryName)
             val rawStatus = (data["paymentStatus"] as? String).orEmpty()
             val safeStatus = if (rawStatus in PaymentStatus.all) rawStatus else PaymentStatus.PAID
 
+            val resolvedSyncId = existingBySyncId?.expense?.syncId?.let { sanitizeId(it) } ?: syncId
             val expense = ExpenseEntity(
                 id = existing?.expense?.id ?: 0L,
-                syncId = syncId,
+                syncId = resolvedSyncId,
                 projectId = localProjectId,
                 categoryId = category?.id,
                 categoryNameSnapshot = category?.name ?: categoryName,
                 supplierId = existing?.expense?.supplierId,
-                supplierName = (data["supplierName"] as? String).orEmpty(),
+                supplierName = remoteSupplier,
                 supplierContact = (data["supplierContact"] as? String).orEmpty(),
                 referenceNumber = (data["referenceNumber"] as? String).orEmpty(),
-                expenseDateMillis = (data["expenseDateMillis"] as? Number)?.toLong() ?: System.currentTimeMillis(),
-                title = (data["title"] as? String)?.ifBlank { "Expense" } ?: "Expense",
+                expenseDateMillis = remoteDate,
+                title = remoteTitle,
                 description = (data["description"] as? String).orEmpty(),
                 subtotal = (data["subtotal"] as? Number)?.toDouble() ?: 0.0,
                 discount = (data["discount"] as? Number)?.toDouble() ?: 0.0,
                 taxPercentage = (data["taxPercentage"] as? Number)?.toDouble() ?: 0.0,
                 taxAmount = (data["taxAmount"] as? Number)?.toDouble() ?: 0.0,
                 transportationCharges = (data["transportationCharges"] as? Number)?.toDouble() ?: 0.0,
-                totalAmount = (data["totalAmount"] as? Number)?.toDouble() ?: 0.0,
+                totalAmount = remoteTotal,
                 paidAmount = (data["paidAmount"] as? Number)?.toDouble() ?: 0.0,
                 paymentMethod = (data["paymentMethod"] as? String).orEmpty().ifBlank { "Cash" },
                 paymentStatus = safeStatus,
                 notes = (data["notes"] as? String).orEmpty(),
-                createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                createdAt = (data["clientCreatedAt"] as? Number)?.toLong() ?: (existing?.expense?.createdAt ?: System.currentTimeMillis()),
                 updatedAt = if (remoteUpdated > 0L) remoteUpdated else System.currentTimeMillis(),
                 syncStatus = SyncStatus.SYNCED
             )
@@ -667,14 +1061,28 @@ class FirestoreCloudSyncEngine(
                 )
             }
 
-            expenseDao.saveExpenseWithItems(expense, items, recordInitialPayment = true)
-            if (existing == null) mergedCount++
+            if (existing == null || remoteUpdated > existing.expense.updatedAt || existingByNaturalTwin != null) {
+                val savedId = expenseDao.saveExpenseWithItems(expense, items, recordInitialPayment = true)
+                expenseDao.updateExpenseSyncIdAndStatus(savedId, resolvedSyncId, SyncStatus.SYNCED)
+                val refreshed = expenseDao.getExpenseById(savedId)
+                if (refreshed != null) {
+                    val idx = allLocalExpenses.indexOfFirst { it.expense.id == savedId }
+                    if (idx >= 0) allLocalExpenses[idx] = refreshed else allLocalExpenses.add(refreshed)
+                }
+                if (existing == null) mergedCount++
+            } else if (existing.expense.syncStatus != SyncStatus.SYNCED) {
+                expenseDao.updateExpenseSyncIdAndStatus(existing.expense.id, resolvedSyncId, SyncStatus.SYNCED)
+            }
         }
 
         // 5. Materials
         val materialDocToLocalId = mutableMapOf<String, Long>()
         val existingMaterials = materialDao.getAllMaterialsOnce()
-        val projLocalToSync = projectSyncToLocalId.entries.associate { (k, v) -> v to k }
+        val projLocalToSync = mutableMapOf<Long, String>()
+        projectDao.getAllProjectsOnce().forEach { projLocalToSync[it.id] = sanitizeId(it.syncId) }
+        projectSyncToLocalId.forEach { (syncIdKey, localIdVal) ->
+            projLocalToSync.putIfAbsent(localIdVal, syncIdKey)
+        }
         existingMaterials.forEach { mat ->
             val pSync = projLocalToSync[mat.projectId]
             if (pSync != null) {
@@ -682,10 +1090,9 @@ class FirestoreCloudSyncEngine(
             }
         }
 
-        val matSnap = root.collection("materials").get().await()
-        for (doc in matSnap.documents) {
-            val data = doc.data ?: continue
-            val docId = sanitizeId((data["docId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+        val matDocs = remoteStore.getCollection(uid, "materials")
+        for ((rawDocId, data) in matDocs) {
+            val docId = sanitizeId((data["docId"] as? String)?.ifBlank { rawDocId } ?: rawDocId)
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty())
             val localProjectId = projectSyncToLocalId[projSyncId] ?: continue
             val name = (data["name"] as? String).orEmpty().ifBlank { continue }
@@ -712,7 +1119,7 @@ class FirestoreCloudSyncEngine(
                     )
                 )
             } else {
-                if (remoteUpdated >= existing.updatedAt) {
+                if (remoteUpdated > existing.updatedAt) {
                     materialDao.updateMaterial(
                         existing.copy(
                             iconKey = (data["iconKey"] as? String).orEmpty().ifBlank { existing.iconKey },
@@ -726,6 +1133,12 @@ class FirestoreCloudSyncEngine(
                 existing.id
             }
             materialDocToLocalId[docId] = localId
+            val canonicalProjSync = projLocalToSync[localProjectId] ?: projSyncId
+            val canonicalMatDocId = materialDocId(
+                canonicalProjSync,
+                MaterialItemEntity(projectId = localProjectId, name = name, unit = unit)
+            )
+            materialDocToLocalId[canonicalMatDocId] = localId
         }
 
         // 6. Material Transactions
@@ -734,9 +1147,8 @@ class FirestoreCloudSyncEngine(
             "${it.materialId}|${it.type}|${it.quantity}|${it.transactionDateMillis}|${it.createdAt}"
         }.toMutableSet()
 
-        val mtxSnap = root.collection("material_transactions").get().await()
-        for (doc in mtxSnap.documents) {
-            val data = doc.data ?: continue
+        val mtxDocs = remoteStore.getCollection(uid, "material_transactions")
+        for ((_, data) in mtxDocs) {
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty())
             val matDocId = sanitizeId((data["materialDocId"] as? String).orEmpty())
             val localProjectId = projectSyncToLocalId[projSyncId] ?: continue
@@ -777,10 +1189,9 @@ class FirestoreCloudSyncEngine(
             }
         }
 
-        val wrkSnap = root.collection("workers").get().await()
-        for (doc in wrkSnap.documents) {
-            val data = doc.data ?: continue
-            val docId = sanitizeId((data["docId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+        val wrkDocs = remoteStore.getCollection(uid, "workers")
+        for ((rawDocId, data) in wrkDocs) {
+            val docId = sanitizeId((data["docId"] as? String)?.ifBlank { rawDocId } ?: rawDocId)
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty())
             val localProjectId = projectSyncToLocalId[projSyncId] ?: continue
             val name = (data["name"] as? String).orEmpty().ifBlank { continue }
@@ -826,7 +1237,7 @@ class FirestoreCloudSyncEngine(
                 )
                 insertedId
             } else {
-                if (remoteUpdated >= existing.updatedAt) {
+                if (remoteUpdated > existing.updatedAt) {
                     labourDao.updateWorker(
                         existing.copy(
                             phone = (data["phone"] as? String).orEmpty(),
@@ -846,9 +1257,8 @@ class FirestoreCloudSyncEngine(
         }
 
         // 8. Worker Attendance
-        val attSnap = root.collection("worker_attendance").get().await()
-        for (doc in attSnap.documents) {
-            val data = doc.data ?: continue
+        val attDocs = remoteStore.getCollection(uid, "worker_attendance")
+        for ((_, data) in attDocs) {
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty())
             val wrkDocId = sanitizeId((data["workerDocId"] as? String).orEmpty())
             val localProjectId = projectSyncToLocalId[projSyncId] ?: continue
@@ -895,9 +1305,8 @@ class FirestoreCloudSyncEngine(
             "${it.workerId}|${it.paymentType}|${it.amount}|${it.paymentDateMillis}|${it.createdAt}"
         }.toMutableSet()
 
-        val paySnap = root.collection("worker_payments").get().await()
-        for (doc in paySnap.documents) {
-            val data = doc.data ?: continue
+        val payDocs = remoteStore.getCollection(uid, "worker_payments")
+        for ((_, data) in payDocs) {
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty())
             val wrkDocId = sanitizeId((data["workerDocId"] as? String).orEmpty())
             val localProjectId = projectSyncToLocalId[projSyncId] ?: continue
@@ -927,10 +1336,9 @@ class FirestoreCloudSyncEngine(
         }
 
         // 10. Custom Reminders (user-scoped)
-        val remSnap = root.collection("reminders").get().await()
-        for (doc in remSnap.documents) {
-            val data = doc.data ?: continue
-            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+        val remDocs = remoteStore.getCollection(uid, "reminders")
+        for ((docId, data) in remDocs) {
+            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { docId } ?: docId)
             val remoteUpdated = (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
             val existing = reminderDao.getBySyncId(syncId)
             val projSyncId = sanitizeId((data["projectSyncId"] as? String).orEmpty()).takeIf {
@@ -970,16 +1378,15 @@ class FirestoreCloudSyncEngine(
             if (existing == null) {
                 reminderDao.insert(entity)
                 mergedCount++
-            } else if (remoteUpdated >= existing.updatedAt) {
+            } else if (remoteUpdated > existing.updatedAt) {
                 reminderDao.update(entity)
             }
         }
 
         // 11. Notification History (user-scoped, deduplicated by syncId)
-        val notifSnap = root.collection("notifications").get().await()
-        for (doc in notifSnap.documents) {
-            val data = doc.data ?: continue
-            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { doc.id } ?: doc.id)
+        val notifDocs = remoteStore.getCollection(uid, "notifications")
+        for ((docId, data) in notifDocs) {
+            val syncId = sanitizeId((data["syncId"] as? String)?.ifBlank { docId } ?: docId)
             val remoteUpdated = (data["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
             val existing = notificationDao.getBySyncId(syncId)
             val projSyncId = (data["projectSyncId"] as? String).orEmpty().let { raw ->
@@ -1012,14 +1419,13 @@ class FirestoreCloudSyncEngine(
             if (existing == null) {
                 notificationDao.insert(entity)
                 mergedCount++
-            } else if (remoteUpdated >= existing.updatedAt) {
+            } else if (remoteUpdated > existing.updatedAt) {
                 notificationDao.update(entity)
             }
         }
 
         // 12. Notification Settings
-        val settingsDoc = root.collection("notification_settings").document("default").get().await()
-        val settingsData = settingsDoc.data
+        val settingsData = remoteStore.getDocument(uid, "notification_settings", "default")
         if (settingsData != null) {
             val localSettings = notificationSettingsRepository.getSettings(uid)
             val remoteUpdated = (settingsData["clientUpdatedAt"] as? Number)?.toLong() ?: 0L
@@ -1057,31 +1463,55 @@ class FirestoreCloudSyncEngine(
         return mergedCount
     }
 
-    private suspend fun pushAllForUser(uid: String): Int {
-        var pushedCount = 0
+    /**
+     * Identifies all local data (including legacy local-only project and expense records created
+     * by Email/Password users), uploads them to Firebase Cloud Firestore under `/users/{uid}/...`
+     * without duplicating records, and marks local records as [SyncStatus.SYNCED] upon verification.
+     * Local data is never deleted during migration.
+     */
+    private suspend fun executeLocalToCloudMigration(uid: String): CloudMigrationReport {
+        reminderDao.claimUnassignedReminders(uid)
+        notificationDao.claimUnassignedNotifications(uid)
 
-        val projects = projectDao.getAllProjectsOnce()
-        val projectIdToSyncId = projects.associate { it.id to sanitizeId(it.syncId) }
+        var migratedProjects = 0
+        var migratedCategories = 0
+        var migratedCurrencies = 0
+        var migratedExpenses = 0
+        var migratedMaterials = 0
+        var migratedMaterialTransactions = 0
+        var migratedWorkers = 0
+        var migratedAttendance = 0
+        var migratedWorkerPayments = 0
+        var migratedReminders = 0
+        var migratedNotifications = 0
+        var migratedNotificationSettings = 0
 
-        for (project in projects) {
+        val allProjects = projectDao.getAllProjectsOnce()
+        val projectIdToSyncId = allProjects.associate { it.id to sanitizeId(it.syncId) }.toMutableMap()
+
+        // Only push unsynced/pending projects; already-SYNCED projects were already uploaded or reconciled
+        val unsyncedProjects = projectDao.getUnsyncedProjectsOnce()
+        for (project in unsyncedProjects) {
+            val cleanSyncId = sanitizeId(project.syncId)
+            projectIdToSyncId[project.id] = cleanSyncId
             pushProjectDoc(uid, project)
-            pushedCount++
+            migratedProjects++
         }
 
-        for (category in categoryDao.getCustomCategoriesOnce()) {
+        for (category in categoryDao.getUnsyncedCustomCategoriesOnce()) {
             pushCustomCategoryDoc(uid, category)
-            pushedCount++
+            migratedCategories++
         }
 
         for (currency in customCurrencyDao.getAllOnce()) {
             pushCustomCurrencyDoc(uid, currency)
-            pushedCount++
+            migratedCurrencies++
         }
 
-        for (detail in expenseDao.getAllExpensesWithDetailsOnce()) {
+        for (detail in expenseDao.getUnsyncedExpensesWithDetailsOnce()) {
             val projSyncId = projectIdToSyncId[detail.expense.projectId] ?: continue
             pushExpenseDoc(uid, detail, projSyncId)
-            pushedCount++
+            migratedExpenses++
         }
 
         val materials = materialDao.getAllMaterialsOnce()
@@ -1090,14 +1520,14 @@ class FirestoreCloudSyncEngine(
             val projSyncId = projectIdToSyncId[mat.projectId] ?: continue
             val docId = pushMaterialDoc(uid, mat, projSyncId)
             materialIdToDocId[mat.id] = docId
-            pushedCount++
+            migratedMaterials++
         }
 
         for (tx in materialDao.getAllTransactionsOnce()) {
             val projSyncId = projectIdToSyncId[tx.projectId] ?: continue
             val matDocId = materialIdToDocId[tx.materialId] ?: continue
             pushMaterialTxDoc(uid, tx, projSyncId, matDocId)
-            pushedCount++
+            migratedMaterialTransactions++
         }
 
         val workers = labourDao.getAllWorkersOnce()
@@ -1106,40 +1536,55 @@ class FirestoreCloudSyncEngine(
             val projSyncId = projectIdToSyncId[worker.projectId] ?: continue
             val docId = pushWorkerDoc(uid, worker, projSyncId)
             workerIdToDocId[worker.id] = docId
-            pushedCount++
+            migratedWorkers++
         }
 
         for (att in labourDao.getAllAttendanceOnce()) {
             val projSyncId = projectIdToSyncId[att.projectId] ?: continue
             val wrkDocId = workerIdToDocId[att.workerId] ?: continue
             pushAttendanceDoc(uid, att, projSyncId, wrkDocId)
-            pushedCount++
+            migratedAttendance++
         }
 
         for (pay in labourDao.getAllPaymentsOnce()) {
             val projSyncId = projectIdToSyncId[pay.projectId] ?: continue
             val wrkDocId = workerIdToDocId[pay.workerId] ?: continue
             pushWorkerPaymentDoc(uid, pay, projSyncId, wrkDocId)
-            pushedCount++
+            migratedWorkerPayments++
         }
 
         for (reminder in reminderDao.getAllForUserOnce(uid)) {
             pushReminderDoc(uid, reminder)
-            pushedCount++
+            migratedReminders++
         }
 
         for (notif in notificationDao.getAllForUserOnce(uid).take(200)) {
             pushNotificationDoc(uid, notif)
-            pushedCount++
+            migratedNotifications++
         }
 
         val currentSettings = notificationSettingsRepository.getSettings(uid)
         if (currentSettings.updatedAt > 0L) {
             pushNotificationSettingsDoc(uid, currentSettings)
-            pushedCount++
+            migratedNotificationSettings++
         }
 
-        return pushedCount
+        return CloudMigrationReport(
+            uid = uid,
+            migratedProjects = migratedProjects,
+            migratedExpenses = migratedExpenses,
+            migratedCategories = migratedCategories,
+            migratedCurrencies = migratedCurrencies,
+            migratedMaterials = migratedMaterials,
+            migratedMaterialTransactions = migratedMaterialTransactions,
+            migratedWorkers = migratedWorkers,
+            migratedAttendance = migratedAttendance,
+            migratedWorkerPayments = migratedWorkerPayments,
+            migratedReminders = migratedReminders,
+            migratedNotifications = migratedNotifications,
+            migratedNotificationSettings = migratedNotificationSettings,
+            verifiedInCloud = true
+        )
     }
 
     // -------------------------------------------------------------------------
@@ -1148,7 +1593,6 @@ class FirestoreCloudSyncEngine(
 
     private suspend fun pushProjectDoc(uid: String, project: ProjectEntity) {
         val docId = sanitizeId(project.syncId)
-        val docRef = userRoot(uid).collection("projects").document(docId)
         val mutableFields = mapOf<String, Any>(
             "name" to project.name.trim().ifBlank { "Untitled Project" }.take(150),
             "projectType" to project.projectType.trim().take(80),
@@ -1169,13 +1613,17 @@ class FirestoreCloudSyncEngine(
             "syncId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "projects", docId, createFields, mutableFields)
+        if (project.id != 0L) {
+            projectDao.updateProjectSyncIdAndStatus(project.id, docId, SyncStatus.SYNCED)
+        } else {
+            projectDao.updateProjectSyncStatusBySyncId(docId, SyncStatus.SYNCED)
+        }
     }
 
     private suspend fun pushExpenseDoc(uid: String, detail: ExpenseWithDetails, projectSyncId: String) {
         val exp = detail.expense
         val docId = sanitizeId(exp.syncId)
-        val docRef = userRoot(uid).collection("expenses").document(docId)
         val safeStatus = if (exp.paymentStatus in PaymentStatus.all) exp.paymentStatus else PaymentStatus.PAID
         val itemsList = detail.items.take(50).map { item ->
             mapOf(
@@ -1215,12 +1663,16 @@ class FirestoreCloudSyncEngine(
             "syncId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "expenses", docId, createFields, mutableFields)
+        if (exp.id != 0L) {
+            expenseDao.updateExpenseSyncIdAndStatus(exp.id, docId, SyncStatus.SYNCED)
+        } else {
+            expenseDao.updateExpenseSyncStatusBySyncId(docId, SyncStatus.SYNCED)
+        }
     }
 
     private suspend fun pushMaterialDoc(uid: String, item: MaterialItemEntity, projectSyncId: String): String {
         val docId = materialDocId(projectSyncId, item)
-        val docRef = userRoot(uid).collection("materials").document(docId)
         val mutableFields = mapOf<String, Any>(
             "projectSyncId" to projectSyncId,
             "name" to item.name.trim().ifBlank { "Material" }.take(120),
@@ -1237,7 +1689,7 @@ class FirestoreCloudSyncEngine(
             "docId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "materials", docId, createFields, mutableFields)
         return docId
     }
 
@@ -1247,8 +1699,7 @@ class FirestoreCloudSyncEngine(
         projectSyncId: String,
         materialDocId: String
     ) {
-        val docId = materialTxDocId(projectSyncId, tx)
-        val docRef = userRoot(uid).collection("material_transactions").document(docId)
+        val docId = materialTxDocId(projectSyncId, materialDocId, tx)
         val safeType = if (tx.type == MaterialTxType.CONSUME) MaterialTxType.CONSUME else MaterialTxType.PURCHASE
         val mutableFields = mapOf<String, Any>(
             "projectSyncId" to projectSyncId,
@@ -1267,12 +1718,11 @@ class FirestoreCloudSyncEngine(
             "docId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "material_transactions", docId, createFields, mutableFields)
     }
 
     private suspend fun pushWorkerDoc(uid: String, worker: WorkerEntity, projectSyncId: String): String {
         val docId = workerDocId(projectSyncId, worker)
-        val docRef = userRoot(uid).collection("workers").document(docId)
         val safeRole = if (worker.roleType == WorkerRoleType.CONTRACTOR) WorkerRoleType.CONTRACTOR else WorkerRoleType.WORKER
         val safePay = if (worker.payType == PayType.CONTRACT_RATE) PayType.CONTRACT_RATE else PayType.DAILY_WAGE
         val mutableFields = mapOf<String, Any>(
@@ -1293,7 +1743,7 @@ class FirestoreCloudSyncEngine(
             "docId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "workers", docId, createFields, mutableFields)
         return docId
     }
 
@@ -1304,7 +1754,6 @@ class FirestoreCloudSyncEngine(
         workerDocId: String
     ) {
         val docId = attendanceDocId(workerDocId, att.dateKey)
-        val docRef = userRoot(uid).collection("worker_attendance").document(docId)
         val safeStatus = when (att.status) {
             AttendanceStatus.PRESENT, AttendanceStatus.HALF_DAY, AttendanceStatus.ABSENT -> att.status
             else -> AttendanceStatus.PRESENT
@@ -1325,7 +1774,7 @@ class FirestoreCloudSyncEngine(
             "docId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "worker_attendance", docId, createFields, mutableFields)
     }
 
     private suspend fun pushWorkerPaymentDoc(
@@ -1334,8 +1783,7 @@ class FirestoreCloudSyncEngine(
         projectSyncId: String,
         workerDocId: String
     ) {
-        val docId = workerPaymentDocId(projectSyncId, pay)
-        val docRef = userRoot(uid).collection("worker_payments").document(docId)
+        val docId = workerPaymentDocId(projectSyncId, workerDocId, pay)
         val safeType = if (pay.paymentType == WorkerPaymentType.ADVANCE) {
             WorkerPaymentType.ADVANCE
         } else {
@@ -1356,12 +1804,11 @@ class FirestoreCloudSyncEngine(
             "docId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "worker_payments", docId, createFields, mutableFields)
     }
 
     private suspend fun pushCustomCategoryDoc(uid: String, cat: CategoryEntity) {
         val docId = sanitizeId(cat.syncId)
-        val docRef = userRoot(uid).collection("custom_categories").document(docId)
         val mutableFields = mapOf<String, Any>(
             "name" to cat.name.trim().ifBlank { "Custom" }.take(80),
             "iconKey" to cat.iconKey.trim().take(40),
@@ -1373,13 +1820,15 @@ class FirestoreCloudSyncEngine(
             "syncId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "custom_categories", docId, createFields, mutableFields)
+        if (cat.id != 0L) {
+            categoryDao.updateCategorySyncIdAndStatus(cat.id, docId, SyncStatus.SYNCED)
+        }
     }
 
     private suspend fun pushCustomCurrencyDoc(uid: String, cur: CustomCurrencyEntity) {
         val code = sanitizeId(cur.code.trim().uppercase(Locale.US)).take(6)
         if (code.length < 2) return
-        val docRef = userRoot(uid).collection("custom_currencies").document(code)
         val mutableFields = mapOf<String, Any>(
             "symbol" to cur.symbol.take(10).ifBlank { code },
             "name" to cur.name.trim().take(60).ifBlank { code },
@@ -1390,12 +1839,11 @@ class FirestoreCloudSyncEngine(
             "code" to code,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "custom_currencies", code, createFields, mutableFields)
     }
 
     private suspend fun pushReminderDoc(uid: String, reminder: ReminderEntity) {
         val docId = sanitizeId(reminder.syncId)
-        val docRef = userRoot(uid).collection("reminders").document(docId)
         val safeRepeat = if (reminder.repeatType in ReminderRepeat.all) reminder.repeatType else ReminderRepeat.NONE
         val safePriority = if (reminder.priority in ReminderPriority.all) reminder.priority else ReminderPriority.MEDIUM
         val safeStatus = if (reminder.status in ReminderStatus.all) reminder.status else ReminderStatus.ACTIVE
@@ -1420,12 +1868,11 @@ class FirestoreCloudSyncEngine(
             "syncId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "reminders", docId, createFields, mutableFields)
     }
 
     private suspend fun pushNotificationDoc(uid: String, notif: AppNotificationEntity) {
         val docId = sanitizeId(notif.syncId)
-        val docRef = userRoot(uid).collection("notifications").document(docId)
         val safeCat = if (notif.category in NotificationCategory.all) notif.category else NotificationCategory.CUSTOM
         val safeDest = if (notif.destinationType in NotificationDestinationType.all) {
             notif.destinationType
@@ -1451,12 +1898,11 @@ class FirestoreCloudSyncEngine(
             "syncId" to docId,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
+        remoteStore.upsertDocument(uid, "notifications", docId, createFields, mutableFields)
     }
 
     private suspend fun pushNotificationSettingsDoc(uid: String, settings: NotificationSettings) {
         val clean = NotificationSettingsRepository.sanitize(settings)
-        val docRef = userRoot(uid).collection("notification_settings").document("default")
         val mutableFields = mapOf<String, Any>(
             "masterEnabled" to clean.masterEnabled,
             "paymentRemindersEnabled" to clean.paymentRemindersEnabled,
@@ -1485,30 +1931,7 @@ class FirestoreCloudSyncEngine(
         val createFields = mutableFields + mapOf(
             "createdAt" to FieldValue.serverTimestamp()
         )
-        upsertDocument(docRef, createFields, mutableFields)
-    }
-
-    private suspend fun upsertDocument(
-        docRef: DocumentReference,
-        createMap: Map<String, Any>,
-        updateMap: Map<String, Any>
-    ) {
-        val existing = docRef.get().await()
-        if (existing.exists()) {
-            docRef.update(updateMap).await()
-        } else {
-            docRef.set(createMap).await()
-        }
-    }
-
-    private suspend fun deleteByProjectSyncId(root: DocumentReference, collectionName: String, projectSyncId: String) {
-        val snap = root.collection(collectionName)
-            .whereEqualTo("projectSyncId", projectSyncId)
-            .get()
-            .await()
-        for (doc in snap.documents) {
-            doc.reference.delete().await()
-        }
+        remoteStore.upsertDocument(uid, "notification_settings", "default", createFields, mutableFields)
     }
 
     private fun markSyncedNow() {
@@ -1528,6 +1951,9 @@ class FirestoreCloudSyncEngine(
     }
 
     companion object {
+        private const val SYNC_META_PREFS_NAME = "buildledger_cloud_sync_meta"
+        private const val KEY_LAST_SYNCED_UID = "last_synced_uid"
+
         fun sanitizeId(raw: String): String {
             val cleaned = raw.replace(Regex("[^A-Za-z0-9_\\-]"), "_").take(120)
             return cleaned.ifBlank { "id_${System.currentTimeMillis()}" }
@@ -1542,8 +1968,15 @@ class FirestoreCloudSyncEngine(
             return sanitizeId("mat_${shortProjectKey(projectSyncId)}_${nameSlug}_${unitSlug}")
         }
 
-        fun materialTxDocId(projectSyncId: String, tx: MaterialTransactionEntity): String =
-            sanitizeId("mtx_${shortProjectKey(projectSyncId)}_${tx.createdAt}_${tx.id}")
+        fun materialTxDocId(
+            projectSyncId: String,
+            materialDocId: String,
+            tx: MaterialTransactionEntity
+        ): String {
+            val matKey = sanitizeId(materialDocId).takeLast(24)
+            val qtyMilli = kotlin.math.round(tx.quantity * 1000.0).toLong()
+            return sanitizeId("mtx_${shortProjectKey(projectSyncId)}_${matKey}_${tx.type}_${qtyMilli}_${tx.transactionDateMillis}_${tx.createdAt}")
+        }
 
         fun workerDocId(projectSyncId: String, worker: WorkerEntity): String {
             val nameSlug = worker.name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24)
@@ -1553,7 +1986,14 @@ class FirestoreCloudSyncEngine(
         fun attendanceDocId(workerDocId: String, dateKey: String): String =
             sanitizeId("att_${workerDocId.take(64)}_${dateKey.take(16)}")
 
-        fun workerPaymentDocId(projectSyncId: String, pay: WorkerPaymentEntity): String =
-            sanitizeId("wpy_${shortProjectKey(projectSyncId)}_${pay.createdAt}_${pay.id}")
+        fun workerPaymentDocId(
+            projectSyncId: String,
+            workerDocId: String,
+            pay: WorkerPaymentEntity
+        ): String {
+            val wrkKey = sanitizeId(workerDocId).takeLast(24)
+            val amountCents = kotlin.math.round(pay.amount * 100.0).toLong()
+            return sanitizeId("wpy_${shortProjectKey(projectSyncId)}_${wrkKey}_${pay.paymentType}_${amountCents}_${pay.paymentDateMillis}_${pay.createdAt}")
+        }
     }
 }

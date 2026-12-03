@@ -185,11 +185,9 @@ fun BuildLedgerApp(
     val syncStatus by container.cloudSyncEngine.status.collectAsStateWithLifecycle()
 
     androidx.compose.runtime.LaunchedEffect(session.uid, session.isGoogleAccount) {
-        container.cloudSyncEngine.updateAccountMode(session.isGoogleAccount)
+        container.cloudSyncEngine.setAuthenticatedUser(session.uid, session.isGoogleAccount)
         container.notificationRepository.onUserSessionStarted(session.uid)
-        if (session.isGoogleAccount) {
-            container.cloudSyncEngine.syncAll()
-        }
+        container.cloudSyncEngine.syncAll()
     }
 
     val dashboardViewModel: DashboardViewModel = viewModel(
@@ -776,16 +774,18 @@ private fun TranslucentFloatingTabBar(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val glassSurface = if (isDark) {
-        Color(0xFF141B26).copy(alpha = 0.84f)
+        Color(0xFF0E1626).copy(alpha = 0.90f)
     } else {
-        Color.White.copy(alpha = 0.84f)
+        Color(0xFFFFFFFF).copy(alpha = 0.90f)
     }
-    val glassBorder = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.Black.copy(alpha = 0.08f)
-    }
-    val scrimBottom = MaterialTheme.colorScheme.background.copy(alpha = 0.78f)
+    val specularRim = Brush.verticalGradient(
+        colors = if (isDark) {
+            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+        } else {
+            listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.09f))
+        }
+    )
+    val scrimBottom = MaterialTheme.colorScheme.background.copy(alpha = 0.86f)
 
     Box(
         modifier = modifier
@@ -796,32 +796,40 @@ private fun TranslucentFloatingTabBar(
                 )
             )
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 440.dp),
-            shape = RoundedCornerShape(32.dp),
+                .widthIn(max = 448.dp),
+            shape = RoundedCornerShape(30.dp),
             color = glassSurface,
-            border = BorderStroke(1.dp, glassBorder),
-            shadowElevation = 14.dp
+            border = BorderStroke(1.dp, specularRim),
+            shadowElevation = if (isDark) 18.dp else 14.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TopLevelDestinations.forEach { dest ->
                     val selected = currentRoute == dest.route
                     val destLabel = stringResource(dest.labelRes)
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.12f else 1.0f,
+                        targetValue = if (selected) 1.10f else 1.0f,
                         animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
                         label = "tabScale"
+                    )
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.12f)
+                        } else {
+                            Color.Transparent
+                        },
+                        label = "tabPillBg"
                     )
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) {
@@ -835,13 +843,14 @@ private fun TranslucentFloatingTabBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(pillBg)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = { onSelectRoute(dest.route) }
                             )
-                            .padding(vertical = 6.dp)
+                            .padding(vertical = 7.dp, horizontal = 2.dp)
                             .testTag("nav_${dest.route}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -851,7 +860,7 @@ private fun TranslucentFloatingTabBar(
                             contentDescription = destLabel,
                             tint = contentColor,
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(22.dp)
                                 .scale(iconScale)
                         )
                         Text(
@@ -862,12 +871,6 @@ private fun TranslucentFloatingTabBar(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(if (selected) 4.dp else 0.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
                         )
                     }
                 }

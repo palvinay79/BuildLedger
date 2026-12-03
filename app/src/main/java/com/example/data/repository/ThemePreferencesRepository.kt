@@ -21,6 +21,8 @@ class ThemePreferencesRepository(private val context: Context) {
     private val measurementUnitKey = stringPreferencesKey("preferred_measurement_unit")
     private val localUserIdKey = stringPreferencesKey("active_local_user_id")
     private val initialSetupCompletedUsersKey = stringSetPreferencesKey("initial_setup_completed_users")
+    private val lastCloudOwnerUidKey = stringPreferencesKey("last_cloud_owner_uid")
+    private val migratedLocalUidsKey = stringSetPreferencesKey("migrated_local_to_cloud_uids")
 
     val themeMode: Flow<ThemeMode> = context.settingsDataStore.data.map { prefs ->
         when (prefs[themeKey]) {
@@ -42,6 +44,10 @@ class ThemePreferencesRepository(private val context: Context) {
         prefs[localUserIdKey]?.takeIf { it.isNotBlank() }
     }
 
+    val lastCloudOwnerUid: Flow<String?> = context.settingsDataStore.data.map { prefs ->
+        prefs[lastCloudOwnerUidKey]?.takeIf { it.isNotBlank() }
+    }
+
     fun isInitialSetupCompleted(userId: String): Flow<Boolean> =
         context.settingsDataStore.data.map { prefs ->
             val completedUsers = prefs[initialSetupCompletedUsersKey] ?: emptySet()
@@ -49,6 +55,14 @@ class ThemePreferencesRepository(private val context: Context) {
         }
 
     suspend fun getActiveLocalUserId(): String? = activeLocalUserId.first()
+
+    suspend fun getLastCloudOwnerUid(): String? = lastCloudOwnerUid.first()
+
+    suspend fun isLegacyMigrationCompleted(uid: String): Boolean {
+        if (uid.isBlank()) return false
+        val migrated = context.settingsDataStore.data.first()[migratedLocalUidsKey] ?: emptySet()
+        return uid in migrated
+    }
 
     suspend fun getPreferredCurrency(): String = preferredCurrency.first()
 
@@ -79,6 +93,26 @@ class ThemePreferencesRepository(private val context: Context) {
             } else {
                 prefs[localUserIdKey] = userId
             }
+        }
+    }
+
+    suspend fun setLastCloudOwnerUid(uid: String?) {
+        context.settingsDataStore.edit { prefs ->
+            if (uid.isNullOrBlank()) {
+                prefs.remove(lastCloudOwnerUidKey)
+            } else {
+                prefs[lastCloudOwnerUidKey] = uid
+            }
+        }
+    }
+
+    suspend fun markLegacyMigrationCompleted(uid: String) {
+        if (uid.isBlank()) return
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[migratedLocalUidsKey] ?: emptySet()
+            prefs[migratedLocalUidsKey] = current + uid
+            prefs[lastCloudOwnerUidKey] = uid
+            prefs.remove(localUserIdKey)
         }
     }
 

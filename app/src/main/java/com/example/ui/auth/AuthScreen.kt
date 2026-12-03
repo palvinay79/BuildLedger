@@ -55,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -76,6 +78,9 @@ import com.example.R
 import com.example.ui.components.ModernSegmentedControl
 import com.example.ui.settings.CountryCodePickerDialog
 import com.example.ui.theme.BlueprintHeroAccent
+import com.example.ui.theme.BlueprintHeroAmber
+import com.example.ui.theme.BlueprintHeroCobaltGlow
+import com.example.ui.theme.BlueprintHeroDeep
 import com.example.ui.theme.BlueprintHeroNavy
 import com.example.ui.theme.BlueprintHeroSlate
 
@@ -97,18 +102,18 @@ fun AuthScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Subtle architectural hero backdrop at the top
+        // 2026 Ambient Obsidian Architectural Hero Backdrop
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(290.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_construction_hero_1795685687967),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                alpha = 0.25f
+                alpha = 0.20f
             )
             Box(
                 modifier = Modifier
@@ -116,12 +121,32 @@ fun AuthScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                BlueprintHeroNavy.copy(alpha = 0.94f),
-                                BlueprintHeroSlate.copy(alpha = 0.85f),
+                                BlueprintHeroDeep.copy(alpha = 0.96f),
+                                BlueprintHeroNavy.copy(alpha = 0.88f),
                                 MaterialTheme.colorScheme.background
                             )
                         )
                     )
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(BlueprintHeroAccent.copy(alpha = 0.34f), Color.Transparent),
+                                center = Offset(size.width * 0.85f, size.height * 0.16f),
+                                radius = size.width * 0.56f
+                            ),
+                            radius = size.width * 0.56f,
+                            center = Offset(size.width * 0.85f, size.height * 0.16f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(BlueprintHeroCobaltGlow.copy(alpha = 0.26f), Color.Transparent),
+                                center = Offset(size.width * 0.15f, size.height * 0.24f),
+                                radius = size.width * 0.52f
+                            ),
+                            radius = size.width * 0.52f,
+                            center = Offset(size.width * 0.15f, size.height * 0.24f)
+                        )
+                    }
             )
         }
 
@@ -137,12 +162,15 @@ fun AuthScreen(
         ) {
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Brand Crest (Architecture Cap Icon)
+            // Brand Crest with 2026 Luminous Copper Rim
             Surface(
-                modifier = Modifier.size(72.dp),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.22f)),
-                shadowElevation = 6.dp
+                modifier = Modifier.size(76.dp),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(
+                    2.dp,
+                    Brush.linearGradient(listOf(BlueprintHeroAccent, BlueprintHeroAmber, Color.White.copy(alpha = 0.35f)))
+                ),
+                shadowElevation = 10.dp
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_buildledger_cap_fg_1795771104337),

@@ -20,17 +20,75 @@ data class CloudSyncStatus(
 )
 
 /**
- * Bidirectional sync contract layering Firebase Cloud Firestore on top of the
- * offline-first Room database without blocking local UI responsiveness.
+ * Result of migrating existing local Room data to Firebase Cloud Firestore
+ * under `/users/{uid}/...` and marking local records as `SyncStatus.SYNCED`.
+ */
+data class CloudMigrationReport(
+    val uid: String,
+    val migratedProjects: Int = 0,
+    val migratedExpenses: Int = 0,
+    val migratedCategories: Int = 0,
+    val migratedCurrencies: Int = 0,
+    val migratedMaterials: Int = 0,
+    val migratedMaterialTransactions: Int = 0,
+    val migratedWorkers: Int = 0,
+    val migratedAttendance: Int = 0,
+    val migratedWorkerPayments: Int = 0,
+    val migratedReminders: Int = 0,
+    val migratedNotifications: Int = 0,
+    val migratedNotificationSettings: Int = 0,
+    val verifiedInCloud: Boolean = false
+) {
+    val totalMigratedRecords: Int
+        get() = migratedProjects +
+            migratedExpenses +
+            migratedCategories +
+            migratedCurrencies +
+            migratedMaterials +
+            migratedMaterialTransactions +
+            migratedWorkers +
+            migratedAttendance +
+            migratedWorkerPayments +
+            migratedReminders +
+            migratedNotifications +
+            migratedNotificationSettings
+}
+
+/**
+ * Abstraction for per-user cloud document storage under `/users/{uid}/{collectionName}/{docId}`.
+ * Backed by Firebase Cloud Firestore in production (`FirestoreRemoteUserStore`).
+ */
+interface RemoteUserStore {
+    suspend fun getCollection(uid: String, collectionName: String): List<Pair<String, Map<String, Any?>>>
+    suspend fun getDocument(uid: String, collectionName: String, docId: String): Map<String, Any?>?
+    suspend fun upsertDocument(
+        uid: String,
+        collectionName: String,
+        docId: String,
+        createMap: Map<String, Any>,
+        updateMap: Map<String, Any>
+    )
+    suspend fun deleteDocument(uid: String, collectionName: String, docId: String)
+    suspend fun deleteByProjectSyncId(uid: String, collectionName: String, projectSyncId: String)
+}
+
+/**
+ * Bidirectional sync contract layering Firebase Cloud Firestore as the primary
+ * database for all authenticated users (both Google Sign-In and Email/Password),
+ * keeping Room as the fast offline cache.
  */
 interface CloudSyncEngine {
     val isEnabled: Boolean
     val status: StateFlow<CloudSyncStatus>
 
+    fun setAuthenticatedUser(uid: String?, isGoogleAccount: Boolean = true)
+    fun recordLegacyUidForMigration(legacyUid: String, targetFirebaseUid: String)
     fun updateAccountMode(isGoogleAccount: Boolean)
+    suspend fun migrateLocalDataToFirestore(uid: String? = null): Result<CloudMigrationReport>
     suspend fun syncAll(): Result<String>
     suspend fun pushPendingChanges(): Result<Unit>
     suspend fun pullRemoteChanges(): Result<Unit>
+    fun onConnectivityRestored()
 
     fun scheduleProjectUpsert(projectId: Long)
     fun scheduleProjectDelete(projectSyncId: String)
@@ -63,10 +121,15 @@ class OfflineOnlySyncEngine : CloudSyncEngine {
     private val _status = MutableStateFlow(CloudSyncStatus(state = CloudSyncState.LOCAL_ONLY))
     override val status: StateFlow<CloudSyncStatus> = _status.asStateFlow()
 
+    override fun setAuthenticatedUser(uid: String?, isGoogleAccount: Boolean) = Unit
+    override fun recordLegacyUidForMigration(legacyUid: String, targetFirebaseUid: String) = Unit
     override fun updateAccountMode(isGoogleAccount: Boolean) = Unit
+    override suspend fun migrateLocalDataToFirestore(uid: String?): Result<CloudMigrationReport> =
+        Result.success(CloudMigrationReport(uid = uid.orEmpty(), verifiedInCloud = false))
     override suspend fun syncAll(): Result<String> = Result.success("Local storage only")
     override suspend fun pushPendingChanges(): Result<Unit> = Result.success(Unit)
     override suspend fun pullRemoteChanges(): Result<Unit> = Result.success(Unit)
+    override fun onConnectivityRestored() = Unit
     override fun scheduleProjectUpsert(projectId: Long) = Unit
     override fun scheduleProjectDelete(projectSyncId: String) = Unit
     override fun scheduleExpenseUpsert(expenseId: Long) = Unit

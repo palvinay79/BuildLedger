@@ -718,21 +718,16 @@ fun AccountSettingsSheet(
                 }
             }
 
-            // Data Storage & Firebase Cloud Sync Card
+            // Data Storage & Firebase Cloud Sync Card (active for both Google Sign-In and Email/Password accounts)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_cloud_sync_card"),
                 shape = RoundedCornerShape(16.dp),
-                color = if (session.isGoogleAccount) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                 border = BorderStroke(
                     1.dp,
-                    if (session.isGoogleAccount) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
                 )
             ) {
                 Row(
@@ -743,26 +738,20 @@ fun AccountSettingsSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = when {
-                            !session.isGoogleAccount -> Icons.Filled.PhoneAndroid
-                            syncStatus.state == CloudSyncState.SYNCING -> Icons.Filled.CloudSync
+                        imageVector = when (syncStatus.state) {
+                            CloudSyncState.SYNCING -> Icons.Filled.CloudSync
                             else -> Icons.Filled.CloudDone
                         },
                         contentDescription = null,
-                        tint = if (session.isGoogleAccount) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(
-                                if (session.isGoogleAccount) R.string.settings_cloud_storage_title
-                                else R.string.settings_device_storage_title
-                            ),
+                            text = stringResource(R.string.settings_cloud_storage_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         val detailText = when {
-                            !session.isGoogleAccount ->
-                                stringResource(R.string.settings_cloud_sync_prompt)
                             syncStatus.state == CloudSyncState.SYNCING ->
                                 stringResource(R.string.settings_cloud_syncing_detail)
                             syncStatus.state == CloudSyncState.ERROR ->
@@ -778,48 +767,46 @@ fun AccountSettingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (session.isGoogleAccount) {
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(enabled = syncStatus.state != CloudSyncState.SYNCING) {
-                                    onSyncNow()
-                                }
-                                .testTag("settings_sync_now_button"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primary
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(enabled = syncStatus.state != CloudSyncState.SYNCING) {
+                                onSyncNow()
+                            }
+                            .testTag("settings_sync_now_button"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                if (syncStatus.state == CloudSyncState.SYNCING) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(14.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color.White
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Filled.Sync,
-                                        contentDescription = stringResource(R.string.action_sync),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(
-                                        if (syncStatus.state == CloudSyncState.SYNCING) R.string.action_syncing
-                                        else R.string.action_sync
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    softWrap = false
+                            if (syncStatus.state == CloudSyncState.SYNCING) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Sync,
+                                    contentDescription = stringResource(R.string.action_sync),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
+                            Text(
+                                text = stringResource(
+                                    if (syncStatus.state == CloudSyncState.SYNCING) R.string.action_syncing
+                                    else R.string.action_sync
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }

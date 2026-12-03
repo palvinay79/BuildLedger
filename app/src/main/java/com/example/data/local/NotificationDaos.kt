@@ -64,6 +64,9 @@ interface NotificationDao {
 
     @Query("DELETE FROM notifications WHERE userId = :userId")
     suspend fun hardDeleteAllForUser(userId: String)
+
+    @Query("UPDATE notifications SET userId = :newUserId WHERE userId = '' OR userId = 'local' OR userId LIKE 'usr_%' OR (:oldUserId != '' AND userId = :oldUserId)")
+    suspend fun claimUnassignedNotifications(newUserId: String, oldUserId: String = "")
 }
 
 @Dao
@@ -123,6 +126,9 @@ interface ReminderDao {
 
     @Query("DELETE FROM reminders WHERE userId = :userId")
     suspend fun deleteAllForUser(userId: String)
+
+    @Query("UPDATE reminders SET userId = :newUserId WHERE userId = '' OR userId = 'local' OR userId LIKE 'usr_%' OR (:oldUserId != '' AND userId = :oldUserId)")
+    suspend fun claimUnassignedReminders(newUserId: String, oldUserId: String = "")
 }
 
 @Dao

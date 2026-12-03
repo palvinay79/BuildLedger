@@ -47,6 +47,7 @@ data class ProjectDetailUiState(
 
 data class ProjectFormState(
     val id: Long = 0L,
+    val syncId: String = java.util.UUID.randomUUID().toString(),
     val name: String = "",
     val projectType: String = Formatters.projectTypes.first(),
     val address: String = "",
@@ -134,6 +135,7 @@ class ProjectsViewModel(
         val p = repository.getProjectById(projectId) ?: return ProjectFormState()
         return ProjectFormState(
             id = p.id,
+            syncId = p.syncId,
             name = p.name,
             projectType = p.projectType,
             address = p.address,
@@ -149,6 +151,7 @@ class ProjectsViewModel(
     }
 
     fun saveProject(form: ProjectFormState, onSaved: (Long) -> Unit, onValidationError: (ProjectFormState) -> Unit) {
+        if (form.isSaving) return
         val trimmedName = form.name.trim()
         val budget = form.estimatedBudgetText.trim().toDoubleOrNull()
         val nameErr = if (trimmedName.isEmpty()) "Project name is required." else null
@@ -168,9 +171,12 @@ class ProjectsViewModel(
 
         viewModelScope.launch {
             val existing = if (form.id > 0L) repository.getProjectById(form.id) else null
+            val permanentSyncId = com.example.data.sync.FirestoreCloudSyncEngine.sanitizeId(
+                existing?.syncId ?: form.syncId.ifBlank { java.util.UUID.randomUUID().toString() }
+            )
             val entity = ProjectEntity(
-                id = form.id,
-                syncId = existing?.syncId ?: java.util.UUID.randomUUID().toString(),
+                id = existing?.id ?: form.id,
+                syncId = permanentSyncId,
                 name = trimmedName,
                 projectType = form.projectType,
                 address = form.address.trim(),

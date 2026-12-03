@@ -60,6 +60,7 @@ data class ExpensesListUiState(
 
 data class ExpenseFormState(
     val id: Long = 0L,
+    val syncId: String = UUID.randomUUID().toString(),
     val projectId: Long? = null,
     val categoryId: Long? = null,
     val categoryName: String = "",
@@ -328,6 +329,7 @@ class ExpensesViewModel(
                 }
                 return ExpenseFormState(
                     id = e.id,
+                    syncId = e.syncId,
                     projectId = e.projectId,
                     categoryId = e.categoryId,
                     categoryName = detail.displayCategoryName,
@@ -434,6 +436,9 @@ class ExpensesViewModel(
 
         viewModelScope.launch {
             val existing = if (form.id > 0L) repository.getExpenseById(form.id)?.expense else null
+            val permanentSyncId = com.example.data.sync.FirestoreCloudSyncEngine.sanitizeId(
+                existing?.syncId ?: form.syncId.ifBlank { UUID.randomUUID().toString() }
+            )
             val primaryTitle = if (validItems.size == 1) {
                 validItems.first().itemName.trim()
             } else {
@@ -441,8 +446,8 @@ class ExpensesViewModel(
             }
 
             val expenseEntity = ExpenseEntity(
-                id = form.id,
-                syncId = existing?.syncId ?: UUID.randomUUID().toString(),
+                id = existing?.id ?: form.id,
+                syncId = permanentSyncId,
                 projectId = form.projectId!!,
                 categoryId = form.categoryId,
                 categoryNameSnapshot = form.categoryName.trim(),

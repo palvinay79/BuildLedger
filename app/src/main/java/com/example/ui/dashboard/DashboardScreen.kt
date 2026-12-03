@@ -1,5 +1,7 @@
 package com.example.ui.dashboard
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -49,6 +51,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -75,6 +79,9 @@ import com.example.ui.components.MonthlyExpenseChartCard
 import com.example.ui.components.PaymentStatusBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.BlueprintHeroAccent
+import com.example.ui.theme.BlueprintHeroAmber
+import com.example.ui.theme.BlueprintHeroCobaltGlow
+import com.example.ui.theme.BlueprintHeroDeep
 import com.example.ui.theme.BlueprintHeroNavy
 import com.example.ui.theme.BlueprintHeroSlate
 import com.example.ui.theme.LocalSemanticColors
@@ -101,10 +108,33 @@ fun DashboardScreen(
     val semantic = LocalSemanticColors.current
     val firstName = session.fullName.trim().substringBefore(" ").ifBlank { "Builder" }
 
+    val ambientCopper = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+    val ambientCobalt = MaterialTheme.colorScheme.secondary.copy(alpha = 0.06f)
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(ambientCopper, Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.05f),
+                        radius = size.width * 0.72f
+                    ),
+                    radius = size.width * 0.72f,
+                    center = Offset(size.width * 0.88f, size.height * 0.05f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(ambientCobalt, Color.Transparent),
+                        center = Offset(size.width * 0.12f, size.height * 0.12f),
+                        radius = size.width * 0.58f
+                    ),
+                    radius = size.width * 0.58f,
+                    center = Offset(size.width * 0.12f, size.height * 0.12f)
+                )
+            }
     ) {
         val isWide = maxWidth >= 720.dp
 
@@ -171,19 +201,19 @@ fun DashboardScreen(
                         // Notification Center Bell with Unread Badge
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(44.dp)
                                 .testTag("dashboard_notifications_button")
                         ) {
                             Surface(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(40.dp)
                                     .align(Alignment.Center)
                                     .clip(CircleShape)
                                     .clickable(onClick = onOpenNotifications),
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-                                shadowElevation = 1.dp
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+                                shadowElevation = 2.dp
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -194,7 +224,7 @@ fun DashboardScreen(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -204,7 +234,8 @@ fun DashboardScreen(
                                         .align(Alignment.TopEnd)
                                         .testTag("dashboard_unread_badge"),
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.error,
+                                    shadowElevation = 2.dp
                                 ) {
                                     Text(
                                         text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
@@ -213,27 +244,39 @@ fun DashboardScreen(
                                         color = Color.White,
                                         maxLines = 1,
                                         softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.dp)
                                     )
                                 }
                             }
                         }
 
-                        // Account & Settings Avatar Button
+                        // Account & Settings Avatar Button with Luminous Copper Ring
                         Surface(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onOpenAccountSettings)
                                 .testTag("account_settings_button"),
                             shape = CircleShape,
                             color = BlueprintHeroNavy,
-                            border = BorderStroke(1.5.dp, BlueprintHeroAccent.copy(alpha = 0.75f))
+                            border = BorderStroke(
+                                2.dp,
+                                Brush.linearGradient(listOf(BlueprintHeroAccent, BlueprintHeroAmber))
+                            ),
+                            shadowElevation = 3.dp
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(BlueprintHeroSlate, BlueprintHeroDeep)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
                                     text = session.initials,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -541,11 +584,27 @@ private fun ExecutiveHeroCard(
         state.projects.firstOrNull { it.id == id }?.name
     } ?: stringResource(R.string.dashboard_portfolio_expenditure)
 
+    val animatedRatio by animateFloatAsState(
+        targetValue = state.utilizationRatio.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 220f),
+        label = "heroGaugeRatio"
+    )
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = BlueprintHeroNavy,
-        shadowElevation = 6.dp
+        shape = RoundedCornerShape(30.dp),
+        color = BlueprintHeroDeep,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    BlueprintHeroAccent.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.06f)
+                )
+            )
+        ),
+        shadowElevation = 12.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Image(
@@ -553,26 +612,77 @@ private fun ExecutiveHeroCard(
                 contentDescription = "Architectural construction banner",
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
-                alpha = 0.24f
+                alpha = 0.16f
             )
+            // 2026 Ambient Obsidian Mesh + Dual Specular Halos
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
-                                BlueprintHeroNavy.copy(alpha = 0.96f),
-                                BlueprintHeroSlate.copy(alpha = 0.80f),
-                                BlueprintHeroNavy.copy(alpha = 0.65f)
+                                BlueprintHeroDeep.copy(alpha = 0.96f),
+                                BlueprintHeroNavy.copy(alpha = 0.86f),
+                                BlueprintHeroSlate.copy(alpha = 0.76f)
                             )
                         )
                     )
+                    .drawBehind {
+                        // Top-right warm copper aura
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    BlueprintHeroAccent.copy(alpha = 0.34f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.92f, size.height * 0.08f),
+                                radius = size.width * 0.56f
+                            ),
+                            radius = size.width * 0.56f,
+                            center = Offset(size.width * 0.92f, size.height * 0.08f)
+                        )
+                        // Bottom-left blueprint cobalt aura
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    BlueprintHeroCobaltGlow.copy(alpha = 0.24f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.08f, size.height * 0.95f),
+                                radius = size.width * 0.48f
+                            ),
+                            radius = size.width * 0.48f,
+                            center = Offset(size.width * 0.08f, size.height * 0.95f)
+                        )
+                        // Subtle architectural blueprint grid overlay
+                        val step = 36.dp.toPx()
+                        var x = step
+                        while (x < size.width) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.035f),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = 1f
+                            )
+                            x += step
+                        }
+                        var y = step
+                        while (y < size.height) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.035f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1f
+                            )
+                            y += step
+                        }
+                    }
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 Row(
@@ -582,26 +692,40 @@ private fun ExecutiveHeroCard(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Surface(
-                            color = BlueprintHeroAccent.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(999.dp)
+                            color = Color.White.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
                         ) {
-                            Text(
-                                text = activeScopeName.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFFDBA74),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (state.isOverBudget) Color(0xFFF87171) else BlueprintHeroAmber
+                                        )
+                                )
+                                Text(
+                                    text = activeScopeName.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp),
+                                    color = Color(0xFFFED7AA),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = Formatters.formatCurrency(state.totalExpenses, state.currencyCode),
-                            style = NumericDisplayStyle.copy(fontSize = 28.sp, lineHeight = 34.sp),
+                            style = NumericDisplayStyle.copy(fontSize = 31.sp, lineHeight = 36.sp),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -612,40 +736,51 @@ private fun ExecutiveHeroCard(
                                 Formatters.formatCompactCurrency(state.totalBudget, state.currencyCode)
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.72f)
+                            color = Color.White.copy(alpha = 0.70f)
                         )
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))
 
-                    // Radial Utilization Ring
+                    // Animated Dual-Glow Radial Utilization Gauge
                     Box(
-                        modifier = Modifier.size(68.dp),
+                        modifier = Modifier.size(76.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val pct = state.utilizationRatio.coerceIn(0f, 1f)
-                        val ringColor = if (state.isOverBudget) Color(0xFFF87171) else BlueprintHeroAccent
-                        Canvas(modifier = Modifier.size(68.dp)) {
-                            val stroke = 6.5.dp.toPx()
+                        val ringStart = if (state.isOverBudget) Color(0xFFEF4444) else BlueprintHeroAccent
+                        val ringEnd = if (state.isOverBudget) Color(0xFFFCA5A5) else BlueprintHeroAmber
+                        Canvas(modifier = Modifier.size(76.dp)) {
+                            val stroke = 7.dp.toPx()
                             drawArc(
-                                color = Color.White.copy(alpha = 0.14f),
+                                color = Color.White.copy(alpha = 0.12f),
                                 startAngle = 0f,
                                 sweepAngle = 360f,
                                 useCenter = false,
                                 style = Stroke(width = stroke)
                             )
-                            drawArc(
-                                color = ringColor,
-                                startAngle = -90f,
-                                sweepAngle = (pct * 360f).coerceAtLeast(if (pct > 0f) 6f else 0f),
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
+                            val sweep = (animatedRatio * 360f).coerceAtLeast(if (animatedRatio > 0f) 8f else 0f)
+                            if (sweep > 0f) {
+                                // Soft glow outer halo
+                                drawArc(
+                                    color = ringStart.copy(alpha = 0.30f),
+                                    startAngle = -90f,
+                                    sweepAngle = sweep,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke + 5.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    brush = Brush.sweepGradient(listOf(ringStart, ringEnd, ringStart)),
+                                    startAngle = -90f,
+                                    sweepAngle = sweep,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = "${(state.utilizationRatio * 100f).toInt().coerceAtLeast(0)}%",
-                                style = NumericSmallStyle,
+                                style = NumericMediumStyle.copy(fontSize = 15.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
@@ -658,37 +793,51 @@ private fun ExecutiveHeroCard(
                     }
                 }
 
-                // Dual Modern Pill CTAs
+                // Dual 2026 Luminous Pill CTAs
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(
-                        onClick = onAddExpense,
+                    Surface(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(onClick = onAddExpense)
                             .testTag("dashboard_add_expense_button"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BlueprintHeroAccent,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(999.dp)
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Transparent,
+                        shadowElevation = 4.dp
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(R.string.action_add_expense),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(BlueprintHeroAccent, BlueprintHeroAmber)
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.action_add_expense),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     Surface(
@@ -699,13 +848,13 @@ private fun ExecutiveHeroCard(
                             .clickable(onClick = onCreateProject)
                             .testTag("dashboard_create_project_button"),
                         shape = RoundedCornerShape(999.dp),
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                        color = Color.White.copy(alpha = 0.11f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -783,37 +932,50 @@ private fun CashflowBentoCard(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accentColor.copy(alpha = 0.10f), Color.Transparent),
+                            center = Offset(size.width * 0.92f, size.height * 0.12f),
+                            radius = size.width * 0.65f
+                        ),
+                        radius = size.width * 0.65f,
+                        center = Offset(size.width * 0.92f, size.height * 0.12f)
+                    )
+                }
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(accentColor.copy(alpha = 0.13f)),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.size(36.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f))
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 Surface(
                     color = badgeBg,
-                    shape = RoundedCornerShape(999.dp)
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.24f))
                 ) {
                     Text(
                         text = badgeText,
@@ -832,11 +994,12 @@ private fun CashflowBentoCard(
                     text = title,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = amount,
-                    style = NumericMediumStyle.copy(fontSize = 17.sp),
+                    style = NumericMediumStyle.copy(fontSize = 18.sp),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -861,29 +1024,38 @@ private fun QuickStudioTile(
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 4.dp),
+                .padding(vertical = 13.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.13f)),
-                contentAlignment = Alignment.Center
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(accent.copy(alpha = 0.18f), accent.copy(alpha = 0.06f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
             Text(
                 text = label,

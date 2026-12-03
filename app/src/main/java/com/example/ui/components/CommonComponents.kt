@@ -126,19 +126,31 @@ fun CategorySquircleBadge(
     modifier: Modifier = Modifier
 ) {
     val tint = Color(colorHex)
-    Box(
-        modifier = modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(tint.copy(alpha = 0.13f)),
-        contentAlignment = Alignment.Center
+    Surface(
+        modifier = modifier.size(46.dp),
+        shape = RoundedCornerShape(15.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.22f))
     ) {
-        Icon(
-            imageVector = CategoryIcons.forKey(iconKey, categoryName),
-            contentDescription = categoryName,
-            tint = tint,
-            modifier = Modifier.size(21.dp)
-        )
+        Box(
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            tint.copy(alpha = 0.18f),
+                            tint.copy(alpha = 0.07f)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = CategoryIcons.forKey(iconKey, categoryName),
+                contentDescription = categoryName,
+                tint = tint,
+                modifier = Modifier.size(21.dp)
+            )
+        }
     }
 }
 
@@ -149,17 +161,18 @@ fun PaymentStatusBadge(
 ) {
     val semantic = LocalSemanticColors.current
     val (bg, fg) = when (status) {
-        PaymentStatus.PAID -> semantic.paidContainer.copy(alpha = 0.85f) to semantic.paid
-        PaymentStatus.PARTIALLY_PAID -> semantic.partialContainer.copy(alpha = 0.85f) to semantic.partial
-        else -> semantic.unpaidContainer.copy(alpha = 0.85f) to semantic.unpaid
+        PaymentStatus.PAID -> semantic.paidContainer.copy(alpha = 0.72f) to semantic.paid
+        PaymentStatus.PARTIALLY_PAID -> semantic.partialContainer.copy(alpha = 0.72f) to semantic.partial
+        else -> semantic.unpaidContainer.copy(alpha = 0.72f) to semantic.unpaid
     }
     Surface(
         modifier = modifier,
         color = bg,
-        shape = RoundedCornerShape(999.dp)
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(0.75.dp, fg.copy(alpha = 0.28f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -202,15 +215,15 @@ fun BudgetProgressBar(
         label = "budgetProgress"
     )
     val gradientColors = when {
-        isOverBudget -> listOf(semantic.unpaid, semantic.unpaid.copy(alpha = 0.8f))
+        isOverBudget -> listOf(semantic.unpaid, Color(0xFFFB7185))
         ratio >= 0.85f -> listOf(semantic.partial, MaterialTheme.colorScheme.primary)
-        else -> listOf(MaterialTheme.colorScheme.primary, Color(0xFFFB923C))
+        else -> listOf(MaterialTheme.colorScheme.primary, Color(0xFFFFA048))
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(7.dp)
+            .height(8.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(trackColor)
     ) {
@@ -218,7 +231,7 @@ fun BudgetProgressBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(animated)
-                    .height(7.dp)
+                    .height(8.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Brush.horizontalGradient(gradientColors))
             )
@@ -236,11 +249,11 @@ fun ModernSearchBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .height(52.dp),
         shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
@@ -252,7 +265,7 @@ fun ModernSearchBar(
             Icon(
                 imageVector = Icons.Filled.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (query.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
             Box(modifier = Modifier.weight(1f)) {
@@ -304,9 +317,9 @@ fun <T> ModernSegmentedControl(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
     ) {
         Row(
             modifier = Modifier
@@ -328,13 +341,16 @@ fun <T> ModernSegmentedControl(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onItemSelected(item) }
                         .then(if (tag.isNotEmpty()) Modifier.testTag(tag) else Modifier),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = bg,
-                    shadowElevation = if (selected) 2.dp else 0.dp
+                    border = if (selected) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    } else null,
+                    shadowElevation = if (selected) 3.dp else 0.dp
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
@@ -372,24 +388,35 @@ fun ModernPillChip(
         targetValue = if (selected) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "chipFg"
     )
-    val borderColor = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+    val borderColor = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+    }
 
     Surface(
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
         color = bg,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (selected) 2.dp else 0.dp
+        shadowElevation = if (selected) 3.dp else 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (leadingIcon != null) {
+            if (selected && leadingIcon == null) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            } else if (leadingIcon != null) {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
@@ -400,7 +427,7 @@ fun ModernPillChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = fg,
                 maxLines = 1,
                 softWrap = false,
