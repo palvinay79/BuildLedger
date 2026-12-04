@@ -32,6 +32,7 @@ interface ConstructionRepository {
     suspend fun ensureDefaultCategories()
     suspend fun getProjectById(projectId: Long): ProjectEntity?
     suspend fun saveProject(project: ProjectEntity): Long
+    suspend fun updateAllProjectsCurrency(currencyCode: String)
     suspend fun setProjectArchived(projectId: Long, archived: Boolean)
     suspend fun deleteProject(projectId: Long)
     suspend fun countExpensesForProject(projectId: Long): Int
@@ -275,6 +276,28 @@ class OfflineFirstConstructionRepository(
         syncEngine.scheduleProjectUpsert(savedId)
         onDataMutated?.invoke()
         return savedId
+    }
+
+    override suspend fun updateAllProjectsCurrency(currencyCode: String) {
+        val cleanCode = currencyCode.trim().uppercase().take(8).ifBlank { "USD" }
+        val now = System.currentTimeMillis()
+        val allProjects = projectDao.getAllProjectsOnce()
+        var updatedAny = false
+        for (project in allProjects) {
+            if (!project.currencyCode.equals(cleanCode, ignoreCase = true)) {
+                val updated = project.copy(
+                    currencyCode = cleanCode,
+                    updatedAt = now,
+                    syncStatus = SyncStatus.PENDING_UPLOAD
+                )
+                projectDao.updateProject(updated)
+                syncEngine.scheduleProjectUpsert(project.id)
+                updatedAny = true
+            }
+        }
+        if (updatedAny) {
+            onDataMutated?.invoke()
+        }
     }
 
     override suspend fun setProjectArchived(projectId: Long, archived: Boolean) {

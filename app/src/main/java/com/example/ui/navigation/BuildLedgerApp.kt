@@ -203,11 +203,17 @@ fun BuildLedgerApp(
     val expensesViewModel: ExpensesViewModel = viewModel(
         factory = ExpensesViewModel.factory(
             repository = container.repository,
-            receiptScannerService = container.receiptScannerService
+            receiptScannerService = container.receiptScannerService,
+            preferredCurrencyFlow = container.currencyRepository.activeCurrencyCode
         )
     )
     val calculatorsViewModel: CalculatorsViewModel = viewModel()
-    val reportsViewModel: ReportsViewModel = viewModel(factory = ReportsViewModel.factory(container.repository))
+    val reportsViewModel: ReportsViewModel = viewModel(
+        factory = ReportsViewModel.factory(
+            repository = container.repository,
+            preferredCurrencyFlow = container.currencyRepository.activeCurrencyCode
+        )
+    )
     val notificationsViewModel: NotificationsViewModel = viewModel(
         key = "notifications_${session.uid}",
         factory = NotificationsViewModel.factory(
@@ -396,6 +402,7 @@ fun BuildLedgerApp(
                             composable(Routes.PROJECTS) {
                                 ProjectsScreen(
                                     viewModel = projectsViewModel,
+                                    activeCurrencyCode = activeCurrencyCode,
                                     onCreateProject = { navController.navigate(Routes.projectForm()) },
                                     onEditProject = { id -> navController.navigate(Routes.projectForm(id)) },
                                     onOpenProjectDetail = { id -> navController.navigate(Routes.projectDetail(id)) }
@@ -416,6 +423,7 @@ fun BuildLedgerApp(
                                 val initialTab = entry.arguments?.getString("tab") ?: "OVERVIEW"
                                 ProjectDetailScreen(
                                     projectId = projectId,
+                                    activeCurrencyCode = activeCurrencyCode,
                                     viewModel = projectsViewModel,
                                     siteManagementViewModel = siteManagementViewModel,
                                     initialTab = initialTab,
@@ -430,7 +438,7 @@ fun BuildLedgerApp(
                                                     project = project,
                                                     reportPeriodLabel = context.getString(R.string.pdf_project_summary),
                                                     expenses = expenses,
-                                                    currencyCode = project.currencyCode
+                                                    currencyCode = activeCurrencyCode
                                                 )
                                             }.onSuccess { result ->
                                                 latestGeneratedPdf = result
@@ -460,7 +468,6 @@ fun BuildLedgerApp(
                                 ProjectFormScreen(
                                     projectId = projectId,
                                     defaultCurrencyCode = activeCurrencyCode,
-                                    availableCurrencies = availableCurrencies,
                                     viewModel = projectsViewModel,
                                     onNavigateBack = { navController.popBackStack() },
                                     onProjectSaved = { navController.popBackStack() }
@@ -483,13 +490,17 @@ fun BuildLedgerApp(
                                 val expenseId = entry.arguments?.getLong("expenseId") ?: -1L
                                 ExpenseDetailScreen(
                                     expenseId = expenseId,
+                                    activeCurrencyCode = activeCurrencyCode,
                                     viewModel = expensesViewModel,
                                     onNavigateBack = { navController.popBackStack() },
                                     onEditExpense = { id -> navController.navigate(Routes.expenseForm(expenseId = id)) },
                                     onGenerateBillPdf = { detail ->
                                         scope.launch {
                                             runCatching {
-                                                container.pdfGenerator.generateExpenseBillPdf(detail)
+                                                container.pdfGenerator.generateExpenseBillPdf(
+                                                    detail = detail,
+                                                    currencyCodeOverride = activeCurrencyCode
+                                                )
                                             }.onSuccess { result ->
                                                 latestGeneratedPdf = result
                                                 navController.navigate(Routes.PDF_PREVIEW)
@@ -519,6 +530,7 @@ fun BuildLedgerApp(
                                 ExpenseFormScreen(
                                     expenseId = expId,
                                     preselectedProjectId = projId,
+                                    activeCurrencyCode = activeCurrencyCode,
                                     viewModel = expensesViewModel,
                                     onNavigateBack = { navController.popBackStack() },
                                     onCreateProject = { navController.navigate(Routes.projectForm()) },
@@ -681,6 +693,7 @@ fun BuildLedgerApp(
             onSelectCurrency = { code ->
                 scope.launch {
                     container.authRepository.syncPreferredCurrency(code)
+                    container.repository.updateAllProjectsCurrency(code)
                     snackbarHostState.showSnackbar(context.getString(R.string.settings_currency_set_msg, code))
                 }
             },
@@ -689,6 +702,7 @@ fun BuildLedgerApp(
                     val result = container.currencyRepository.addCustomCurrency(code, symbol, name)
                     result.onSuccess { added ->
                         container.authRepository.syncPreferredCurrency(added.code)
+                        container.repository.updateAllProjectsCurrency(added.code)
                         onResult(null)
                         snackbarHostState.showSnackbar("${added.code} (${added.symbol.trim()})")
                     }.onFailure { err ->

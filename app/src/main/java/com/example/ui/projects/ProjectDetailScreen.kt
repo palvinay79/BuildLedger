@@ -78,6 +78,7 @@ private enum class ProjectDetailTab(val label: String) {
 @Composable
 fun ProjectDetailScreen(
     projectId: Long,
+    activeCurrencyCode: String = "USD",
     viewModel: ProjectsViewModel,
     siteManagementViewModel: SiteManagementViewModel,
     initialTab: String = "OVERVIEW",
@@ -88,6 +89,7 @@ fun ProjectDetailScreen(
     onGenerateProjectReportPdf: (ProjectEntity, List<ExpenseWithDetails>) -> Unit,
     onShowMessage: (String) -> Unit = {}
 ) {
+    val unifiedCurrencyCode = activeCurrencyCode.trim().uppercase().ifBlank { "USD" }
     val detailFlow = remember(projectId) { viewModel.observeProjectDetail(projectId) }
     val state by detailFlow.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
@@ -193,7 +195,7 @@ fun ProjectDetailScreen(
                 ProjectDetailTab.MATERIALS -> {
                     ProjectMaterialsTab(
                         projectId = project.id,
-                        currencyCode = project.currencyCode,
+                        currencyCode = unifiedCurrencyCode,
                         viewModel = siteManagementViewModel,
                         onNotify = onShowMessage
                     )
@@ -201,7 +203,7 @@ fun ProjectDetailScreen(
                 ProjectDetailTab.LABOUR -> {
                     ProjectLabourTab(
                         projectId = project.id,
-                        currencyCode = project.currencyCode,
+                        currencyCode = unifiedCurrencyCode,
                         viewModel = siteManagementViewModel
                     )
                 }
@@ -259,7 +261,7 @@ fun ProjectDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = Formatters.formatCurrency(state.totalExpenses, project.currencyCode),
+                                text = Formatters.formatCurrency(state.totalExpenses, unifiedCurrencyCode),
                                 style = NumericDisplayStyle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -277,7 +279,7 @@ fun ProjectDetailScreen(
                         ) {
                             MetricMini(
                                 label = stringResource(R.string.project_budget),
-                                value = Formatters.formatCurrency(project.estimatedBudget, project.currencyCode),
+                                value = Formatters.formatCurrency(project.estimatedBudget, unifiedCurrencyCode),
                                 modifier = Modifier.weight(1f)
                             )
                             MetricMini(
@@ -286,7 +288,7 @@ fun ProjectDetailScreen(
                                 } else {
                                     stringResource(R.string.dashboard_over_budget)
                                 },
-                                value = Formatters.formatCurrency(state.remainingBudget, project.currencyCode),
+                                value = Formatters.formatCurrency(state.remainingBudget, unifiedCurrencyCode),
                                 highlightColor = if (state.isOverBudget) semantic.unpaid else semantic.paid,
                                 alignEnd = true,
                                 modifier = Modifier.weight(1f)
@@ -299,13 +301,13 @@ fun ProjectDetailScreen(
                         ) {
                             MetricMini(
                                 label = stringResource(R.string.project_paid),
-                                value = Formatters.formatCurrency(state.paidExpenses, project.currencyCode),
+                                value = Formatters.formatCurrency(state.paidExpenses, unifiedCurrencyCode),
                                 highlightColor = semantic.paid,
                                 modifier = Modifier.weight(1f)
                             )
                             MetricMini(
                                 label = stringResource(R.string.dashboard_unpaid_expenses),
-                                value = Formatters.formatCurrency(state.unpaidExpenses, project.currencyCode),
+                                value = Formatters.formatCurrency(state.unpaidExpenses, unifiedCurrencyCode),
                                 highlightColor = semantic.unpaid,
                                 alignEnd = true,
                                 modifier = Modifier.weight(1f)
@@ -450,7 +452,7 @@ fun ProjectDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = Formatters.formatCurrency(detail.expense.totalAmount, project.currencyCode),
+                                    text = Formatters.formatCurrency(detail.expense.totalAmount, unifiedCurrencyCode),
                                     style = NumericMediumStyle
                                 )
                                 PaymentStatusBadge(status = detail.expense.paymentStatus)

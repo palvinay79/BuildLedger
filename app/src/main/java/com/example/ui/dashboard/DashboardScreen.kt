@@ -557,6 +557,7 @@ fun DashboardScreen(
                             state.recentTransactions.forEachIndexed { idx, detail ->
                                 RecentLedgerRow(
                                     detail = detail,
+                                    currencyCode = state.currencyCode,
                                     onClick = { onOpenExpenseDetail(detail.expense.id) }
                                 )
                                 if (idx < state.recentTransactions.lastIndex) {
@@ -1073,6 +1074,7 @@ private fun QuickStudioTile(
 @Composable
 private fun RecentLedgerRow(
     detail: ExpenseWithDetails,
+    currencyCode: String,
     onClick: () -> Unit
 ) {
     Row(
@@ -1120,7 +1122,7 @@ private fun RecentLedgerRow(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = Formatters.formatCurrency(detail.expense.totalAmount, detail.currencyCode),
+                text = Formatters.formatCurrency(detail.expense.totalAmount, currencyCode),
                 style = NumericMediumStyle,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface

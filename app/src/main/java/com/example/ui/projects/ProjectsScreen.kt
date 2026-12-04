@@ -69,6 +69,7 @@ import com.example.ui.theme.NumericSmallStyle
 @Composable
 fun ProjectsScreen(
     viewModel: ProjectsViewModel,
+    activeCurrencyCode: String = "USD",
     onCreateProject: () -> Unit,
     onEditProject: (Long) -> Unit,
     onOpenProjectDetail: (Long) -> Unit
@@ -181,6 +182,7 @@ fun ProjectsScreen(
                 items(state.summaries, key = { it.project.id }) { summary ->
                     ModernProjectCard(
                         summary = summary,
+                        currencyCode = activeCurrencyCode,
                         onClick = { onOpenProjectDetail(summary.project.id) },
                         onEdit = { onEditProject(summary.project.id) },
                         onToggleArchive = {
@@ -211,6 +213,7 @@ fun ProjectsScreen(
 @Composable
 private fun ModernProjectCard(
     summary: ProjectSummary,
+    currencyCode: String,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onToggleArchive: () -> Unit,
@@ -459,7 +462,7 @@ private fun ModernProjectCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = Formatters.formatCompactCurrency(summary.totalExpenses, project.currencyCode),
+                            text = Formatters.formatCompactCurrency(summary.totalExpenses, currencyCode),
                             style = NumericMediumStyle,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -478,7 +481,7 @@ private fun ModernProjectCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = Formatters.formatCompactCurrency(project.estimatedBudget, project.currencyCode),
+                            text = Formatters.formatCompactCurrency(project.estimatedBudget, currencyCode),
                             style = NumericMediumStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -501,7 +504,7 @@ private fun ModernProjectCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = Formatters.formatCompactCurrency(summary.remainingBudget, project.currencyCode),
+                            text = Formatters.formatCompactCurrency(summary.remainingBudget, currencyCode),
                             style = NumericMediumStyle,
                             fontWeight = FontWeight.Bold,
                             color = if (summary.isOverBudget) semantic.unpaid else semantic.paid,
@@ -518,7 +521,7 @@ private fun ModernProjectCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${summary.expenseCount} bill${if (summary.expenseCount == 1) "" else "s"} · Unpaid ${Formatters.formatCompactCurrency(summary.unpaidExpenses, project.currencyCode)}",
+                    text = "${summary.expenseCount} bill${if (summary.expenseCount == 1) "" else "s"} · Unpaid ${Formatters.formatCompactCurrency(summary.unpaidExpenses, currencyCode)}",
                     style = NumericSmallStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

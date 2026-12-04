@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
                                                 scope.launch {
                                                     AppLocaleManager.setLanguage(applicationContext, resolved.languageTag)
                                                     appContainer.authRepository.syncPreferredCurrency(resolved.currencyCode)
+                                                    appContainer.repository.updateAllProjectsCurrency(resolved.currencyCode)
                                                     appContainer.authRepository.syncPreferredMeasurementUnit(resolved.measurementUnit)
                                                     appContainer.themePreferences.markInitialSetupCompleted(activeSession.uid)
                                                 }

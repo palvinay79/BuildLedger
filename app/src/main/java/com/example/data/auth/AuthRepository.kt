@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 data class AuthSession(
@@ -64,8 +65,98 @@ data class AuthSession(
 
 sealed interface AuthResult {
     data class Success(val session: AuthSession) : AuthResult
+    data class VerificationRequired(
+        val uid: String,
+        val email: String,
+        val message: String
+    ) : AuthResult
     data object Cancelled : AuthResult
     data class Error(val message: String) : AuthResult
+}
+
+data class FirebaseUserSnapshot(
+    val uid: String,
+    val email: String,
+    val displayName: String?,
+    val isEmailVerified: Boolean,
+    val isGoogleProvider: Boolean
+)
+
+interface FirebaseAuthClient {
+    fun currentUser(): FirebaseUserSnapshot?
+    suspend fun createUserWithEmailAndPassword(email: String, password: String): FirebaseUserSnapshot
+    suspend fun signInWithEmailAndPassword(email: String, password: String): FirebaseUserSnapshot
+    suspend fun updateDisplayName(displayName: String)
+    suspend fun sendEmailVerification()
+    suspend fun reloadCurrentUser(): FirebaseUserSnapshot?
+    suspend fun sendPasswordResetEmail(email: String)
+    suspend fun signOut()
+}
+
+class DefaultFirebaseAuthClient : FirebaseAuthClient {
+    override fun currentUser(): FirebaseUserSnapshot? {
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return null
+        return user.toSnapshot()
+    }
+
+    override suspend fun createUserWithEmailAndPassword(
+        email: String,
+        password: String
+    ): FirebaseUserSnapshot {
+        val authResult = Firebase.auth.createUserWithEmailAndPassword(email, password).await()
+        val user = Firebase.auth.currentUser ?: authResult.user
+            ?: error("Firebase Authentication did not return a user.")
+        return user.toSnapshot()
+    }
+
+    override suspend fun signInWithEmailAndPassword(
+        email: String,
+        password: String
+    ): FirebaseUserSnapshot {
+        val authResult = Firebase.auth.signInWithEmailAndPassword(email, password).await()
+        val user = Firebase.auth.currentUser ?: authResult.user
+            ?: error("Firebase Authentication did not return a user.")
+        return user.toSnapshot()
+    }
+
+    override suspend fun updateDisplayName(displayName: String) {
+        val user = Firebase.auth.currentUser ?: return
+        val profileUpdates = userProfileChangeRequest {
+            this.displayName = displayName
+        }
+        user.updateProfile(profileUpdates).await()
+    }
+
+    override suspend fun sendEmailVerification() {
+        val user = Firebase.auth.currentUser
+            ?: throw IllegalStateException("No active Firebase user found to verify.")
+        user.sendEmailVerification().await()
+    }
+
+    override suspend fun reloadCurrentUser(): FirebaseUserSnapshot? {
+        val user = Firebase.auth.currentUser ?: return null
+        user.reload().await()
+        return (Firebase.auth.currentUser ?: user).toSnapshot()
+    }
+
+    override suspend fun sendPasswordResetEmail(email: String) {
+        com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email).await()
+    }
+
+    override suspend fun signOut() {
+        Firebase.auth.signOut()
+    }
+
+    private fun FirebaseUser.toSnapshot(): FirebaseUserSnapshot {
+        val isGoogle = providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+        return FirebaseUserSnapshot(
+            uid = uid,
+            email = email ?: "",
+            displayName = displayName,
+            isEmailVerified = isEmailVerified,
+            isGoogleProvider = isGoogle
+        )
+    }
 }
 
 class AuthRepository(
@@ -73,7 +164,9 @@ class AuthRepository(
     private val localUserDao: LocalUserDao,
     private val preferences: ThemePreferencesRepository,
     private val firestoreProfiles: UserProfileFirestoreRepository,
-    private val syncEngine: CloudSyncEngine? = null
+    private val syncEngine: CloudSyncEngine? = null,
+    private val firebaseAuthClient: FirebaseAuthClient = DefaultFirebaseAuthClient(),
+    private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) {
     private val _session = MutableStateFlow<AuthSession?>(null)
     val session: StateFlow<AuthSession?> = _session.asStateFlow()
@@ -81,14 +174,34 @@ class AuthRepository(
     private val _isCheckingSession = MutableStateFlow(true)
     val isCheckingSession: StateFlow<Boolean> = _isCheckingSession.asStateFlow()
 
+    private val _pendingVerificationEmail = MutableStateFlow<String?>(null)
+    val pendingVerificationEmail: StateFlow<String?> = _pendingVerificationEmail.asStateFlow()
+
+    private var lastVerificationEmailSentAtMillis: Long = 0L
+    private val recentPasswordResetRequests = mutableMapOf<String, Long>()
+
     suspend fun restoreSession() {
         _isCheckingSession.value = true
         try {
-            val firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            val firebaseUser = runCatching { firebaseAuthClient.currentUser() }.getOrNull()
             if (firebaseUser != null) {
                 val firebaseUid = firebaseUser.uid
-                val isGoogle = firebaseUser.isGoogleProviderUser()
-                val normalizedEmail = (firebaseUser.email ?: "").trim().lowercase(Locale.US)
+                val isGoogle = firebaseUser.isGoogleProvider
+                val normalizedEmail = firebaseUser.email.trim().lowercase(Locale.US)
+
+                // Restrict unverified Email/Password users while never disrupting Google Sign-In users
+                // or existing pre-verification legacy accounts unless they are in a pending verification state
+                if (!isGoogle && !firebaseUser.isEmailVerified) {
+                    val reloaded = runCatching { firebaseAuthClient.reloadCurrentUser() }.getOrNull() ?: firebaseUser
+                    if (!reloaded.isEmailVerified) {
+                        _session.value = null
+                        _pendingVerificationEmail.value = normalizedEmail.ifBlank { reloaded.email }
+                        syncEngine?.setAuthenticatedUser(null, isGoogleAccount = false)
+                        return
+                    }
+                }
+
+                _pendingVerificationEmail.value = null
 
                 // Check if there is a legacy local user record for this email under an old/deterministic ID
                 val existingLocalByEmail = if (normalizedEmail.isNotBlank()) {
@@ -268,6 +381,7 @@ class AuthRepository(
             ?: error("Firebase authentication succeeded without a user.")
         val firebaseUid = user.uid
         preferences.setActiveLocalUserId(null)
+        _pendingVerificationEmail.value = null
 
         val currentCurrency = preferences.getPreferredCurrency()
         val currentUnit = preferences.preferredMeasurementUnit.first()
@@ -325,19 +439,14 @@ class AuthRepository(
             val previousLocal = localUserDao.getByEmail(cleanEmail)
 
             // 1. Register user in Firebase Authentication using createUserWithEmailAndPassword
-            val authResult = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
-            val firebaseUser = Firebase.auth.currentUser ?: authResult.user
-                ?: return AuthResult.Error("Firebase Authentication did not return a user.")
+            val firebaseUser = firebaseAuthClient.createUserWithEmailAndPassword(cleanEmail, password)
 
             runCatching {
-                val profileUpdates = userProfileChangeRequest {
-                    displayName = cleanName.take(100)
-                }
-                firebaseUser.updateProfile(profileUpdates).await()
+                firebaseAuthClient.updateDisplayName(cleanName.take(100))
             }
 
-            // 2. Obtain actual Firebase UID from Firebase.auth.currentUser.uid
-            val firebaseUid = Firebase.auth.currentUser?.uid ?: firebaseUser.uid
+            // 2. Obtain actual Firebase UID
+            val firebaseUid = firebaseAuthClient.currentUser()?.uid ?: firebaseUser.uid
 
             // 3. Preserve and migrate any legacy local records associated with a previous deterministic/local UID
             if (previousLocal != null && previousLocal.id != firebaseUid) {
@@ -375,29 +484,39 @@ class AuthRepository(
                 Log.w("Auth", "Could not create user profile document during registration: ${err.message}", err)
             }
 
-            val session = AuthSession(
+            // 4. Send verification email using Firebase Authentication's sendEmailVerification()
+            var verificationEmailError: String? = null
+            runCatching {
+                firebaseAuthClient.sendEmailVerification()
+                lastVerificationEmailSentAtMillis = clockMillis()
+            }.onFailure { err ->
+                Log.w("Auth", "Failed to send initial verification email: ${err.message}", err)
+                verificationEmailError = mapFirebaseAuthErrorMessage(
+                    err,
+                    fallback = "Account created, but we could not send the verification email automatically. Please tap 'Resend Verification Email'."
+                )
+            }
+
+            _pendingVerificationEmail.value = entity.email
+            _session.value = null
+            syncEngine?.setAuthenticatedUser(null, isGoogleAccount = false)
+
+            AuthResult.VerificationRequired(
                 uid = firebaseUid,
-                fullName = entity.fullName,
                 email = entity.email,
-                countryIso = entity.countryIso,
-                countryFlag = entity.countryFlag,
-                countryDialCode = entity.countryDialCode,
-                phoneNumber = entity.phoneNumber,
-                isGoogleAccount = false
+                message = verificationEmailError
+                    ?: "A verification email has been sent to ${entity.email}. Please verify your email before continuing."
             )
-            _session.value = session
-            syncEngine?.setAuthenticatedUser(firebaseUid, isGoogleAccount = false)
-            AuthResult.Success(session)
         } catch (e: FirebaseAuthUserCollisionException) {
             AuthResult.Error("An account with this email already exists. Please sign in instead.")
         } catch (e: FirebaseAuthException) {
             Log.w("Auth", "Firebase Email/Password registration error (${e.errorCode}): ${e.message}", e)
-            AuthResult.Error(e.localizedMessage ?: "Registration failed (${e.errorCode}). Please try again.")
+            AuthResult.Error(mapFirebaseAuthErrorMessage(e, "Registration failed (${e.errorCode}). Please try again."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("Auth", "Firebase Email/Password registration failed", e)
-            AuthResult.Error(e.message ?: "Registration failed. Please try again.")
+            AuthResult.Error(mapFirebaseAuthErrorMessage(e, "Registration failed. Please try again."))
         }
     }
 
@@ -412,10 +531,11 @@ class AuthRepository(
 
         return try {
             val previousLocal = localUserDao.getByEmail(cleanEmail)
+            var upgradedLegacyAccount = false
 
             // 1. Sign in via Firebase Authentication signInWithEmailAndPassword
-            val authResult = try {
-                Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
+            val firebaseUser = try {
+                firebaseAuthClient.signInWithEmailAndPassword(cleanEmail, password)
             } catch (signInError: Exception) {
                 // Seamless upgrade path: if a legacy local-only account existed on this device
                 // (created before Firebase Email/Password auth was wired) and the password matches
@@ -427,94 +547,322 @@ class AuthRepository(
                     PasswordHasher.verifyPassword(password, previousLocal.passwordHash, previousLocal.passwordSalt)
 
                 if (canUpgradeLegacyLocal) {
-                    Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                    upgradedLegacyAccount = true
+                    firebaseAuthClient.createUserWithEmailAndPassword(cleanEmail, password)
                 } else {
                     throw signInError
                 }
             }
 
-            val firebaseUser = Firebase.auth.currentUser ?: authResult.user
-                ?: return AuthResult.Error("Firebase Authentication did not return a user.")
-
             // 2. Obtain actual Firebase UID from Firebase.auth.currentUser.uid
-            val firebaseUid = Firebase.auth.currentUser?.uid ?: firebaseUser.uid
+            val firebaseUid = firebaseAuthClient.currentUser()?.uid ?: firebaseUser.uid
 
             // 3. Migrate any existing local records associated with a previous deterministic/local UID
             if (previousLocal != null && previousLocal.id != firebaseUid) {
                 migrateLegacyLocalUserToFirebaseUid(previousLocal, firebaseUid)
             }
 
-            val currentCurrency = preferences.getPreferredCurrency()
-            val currentUnit = preferences.preferredMeasurementUnit.first()
-            val fallbackName = previousLocal?.fullName?.ifBlank {
-                firebaseUser.displayName ?: "Builder"
-            } ?: (firebaseUser.displayName ?: "Builder")
-
-            val remoteProfile = firestoreProfiles.ensureUserProfile(
-                uid = firebaseUid,
-                fullName = fallbackName,
-                email = cleanEmail,
-                preferredCurrency = currentCurrency,
-                preferredMeasurementUnit = currentUnit.name,
-                countryIso = previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso,
-                countryFlag = previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag,
-                countryDialCode = previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode,
-                phoneNumber = previousLocal?.phoneNumber ?: ""
-            ).getOrNull() ?: firestoreProfiles.getUserProfile(firebaseUid)
-
-            applyRemotePreferencesIfPresent(remoteProfile)
-
-            val (hash, salt) = PasswordHasher.hashPassword(password)
-            val resolvedEntity = LocalUserEntity(
-                id = firebaseUid,
-                fullName = remoteProfile?.fullName?.ifBlank { fallbackName } ?: fallbackName,
-                email = cleanEmail,
-                countryIso = remoteProfile?.countryIso?.ifBlank {
-                    previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso
-                } ?: previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso,
-                countryFlag = remoteProfile?.countryFlag?.ifBlank {
-                    previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag
-                } ?: previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag,
-                countryDialCode = remoteProfile?.countryDialCode?.ifBlank {
-                    previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode
-                } ?: previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode,
-                phoneNumber = remoteProfile?.phoneNumber?.ifBlank {
-                    previousLocal?.phoneNumber ?: ""
-                } ?: previousLocal?.phoneNumber ?: "",
-                passwordHash = hash,
-                passwordSalt = salt
-            )
-            localUserDao.upsertUser(resolvedEntity)
-            preferences.setActiveLocalUserId(firebaseUid)
-            if (remoteProfile != null) {
-                preferences.markInitialSetupCompleted(firebaseUid)
+            // 4. Reload and enforce email verification for unverified Email/Password users
+            // (Google Sign-In users and auto-upgraded pre-existing local accounts are never disrupted)
+            val refreshedUser = runCatching { firebaseAuthClient.reloadCurrentUser() }.getOrNull() ?: firebaseUser
+            if (!refreshedUser.isGoogleProvider && !refreshedUser.isEmailVerified && !upgradedLegacyAccount) {
+                val (hash, salt) = PasswordHasher.hashPassword(password)
+                val fallbackName = previousLocal?.fullName?.ifBlank {
+                    refreshedUser.displayName ?: "Builder"
+                } ?: (refreshedUser.displayName ?: "Builder")
+                localUserDao.upsertUser(
+                    LocalUserEntity(
+                        id = firebaseUid,
+                        fullName = fallbackName,
+                        email = cleanEmail,
+                        countryIso = previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso,
+                        countryFlag = previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag,
+                        countryDialCode = previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode,
+                        phoneNumber = previousLocal?.phoneNumber ?: "",
+                        passwordHash = hash,
+                        passwordSalt = salt
+                    )
+                )
+                preferences.setActiveLocalUserId(firebaseUid)
+                _pendingVerificationEmail.value = cleanEmail
+                _session.value = null
+                syncEngine?.setAuthenticatedUser(null, isGoogleAccount = false)
+                return AuthResult.VerificationRequired(
+                    uid = firebaseUid,
+                    email = cleanEmail,
+                    message = "Your email address ($cleanEmail) is not verified yet. Please check your inbox and verify your email, or tap 'Resend Verification Email'."
+                )
             }
 
-            val session = AuthSession(
-                uid = firebaseUid,
-                fullName = resolvedEntity.fullName,
-                email = resolvedEntity.email,
-                countryIso = resolvedEntity.countryIso,
-                countryFlag = resolvedEntity.countryFlag,
-                countryDialCode = resolvedEntity.countryDialCode,
-                phoneNumber = resolvedEntity.phoneNumber,
-                isGoogleAccount = false
+            _pendingVerificationEmail.value = null
+            return completeVerifiedEmailLogin(
+                firebaseUid = firebaseUid,
+                cleanEmail = cleanEmail,
+                displayName = refreshedUser.displayName,
+                previousLocal = previousLocal,
+                passwordForCache = password
             )
-            _session.value = session
-            syncEngine?.setAuthenticatedUser(firebaseUid, isGoogleAccount = false)
-            AuthResult.Success(session)
         } catch (e: FirebaseAuthInvalidUserException) {
             AuthResult.Error("Invalid email or password.")
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             AuthResult.Error("Invalid email or password.")
         } catch (e: FirebaseAuthException) {
             Log.w("Auth", "Firebase Email/Password login error (${e.errorCode}): ${e.message}", e)
-            AuthResult.Error(e.localizedMessage ?: "Login failed (${e.errorCode}). Please try again.")
+            AuthResult.Error(mapFirebaseAuthErrorMessage(e, "Login failed (${e.errorCode}). Please try again."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("Auth", "Firebase Email/Password login failed", e)
-            AuthResult.Error(e.message ?: "Login failed. Please try again.")
+            AuthResult.Error(mapFirebaseAuthErrorMessage(e, "Login failed. Please try again."))
+        }
+    }
+
+    /**
+     * Reloads the current Firebase user and checks `isEmailVerified`.
+     * If verified, completes login and grants full access to the app and Firestore cloud sync.
+     * If still unverified, keeps the user on the verification screen with a friendly message.
+     */
+    suspend fun checkEmailVerificationAndContinue(): AuthResult {
+        return try {
+            val reloadedUser = firebaseAuthClient.reloadCurrentUser()
+                ?: firebaseAuthClient.currentUser()
+                ?: return AuthResult.Error("Your verification session expired. Please sign in again with your email and password.")
+
+            val firebaseUid = reloadedUser.uid
+            val cleanEmail = reloadedUser.email.trim().lowercase(Locale.US)
+                .ifBlank { _pendingVerificationEmail.value.orEmpty() }
+
+            if (!reloadedUser.isEmailVerified && !reloadedUser.isGoogleProvider) {
+                _pendingVerificationEmail.value = cleanEmail
+                _session.value = null
+                return AuthResult.VerificationRequired(
+                    uid = firebaseUid,
+                    email = cleanEmail,
+                    message = "Your email ($cleanEmail) hasn't been verified yet. Please click the verification link in your email inbox (or spam folder) and then tap 'I've Verified – Continue'."
+                )
+            }
+
+            _pendingVerificationEmail.value = null
+            val cachedLocal = localUserDao.getById(firebaseUid)
+                ?: (if (cleanEmail.isNotBlank()) localUserDao.getByEmail(cleanEmail) else null)
+
+            completeVerifiedEmailLogin(
+                firebaseUid = firebaseUid,
+                cleanEmail = cleanEmail,
+                displayName = reloadedUser.displayName,
+                previousLocal = cachedLocal,
+                passwordForCache = null
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Failed to reload Firebase user during verification check", e)
+            AuthResult.Error(
+                mapFirebaseAuthErrorMessage(
+                    e,
+                    "Unable to check verification status right now. Please check your internet connection and try again."
+                )
+            )
+        }
+    }
+
+    /**
+     * Resends the Firebase verification email to the currently registered/logged-in unverified user,
+     * enforcing a cooldown limit and friendly handling of Firebase rate-limit errors.
+     */
+    suspend fun resendVerificationEmail(): Result<String> {
+        val now = clockMillis()
+        val elapsedSeconds = (now - lastVerificationEmailSentAtMillis) / 1000L
+        if (lastVerificationEmailSentAtMillis > 0L && elapsedSeconds < VERIFICATION_RESEND_COOLDOWN_SECONDS) {
+            val remaining = (VERIFICATION_RESEND_COOLDOWN_SECONDS - elapsedSeconds).coerceAtLeast(1L)
+            return Result.failure(
+                IllegalStateException("Please wait ${remaining}s before requesting another verification email.")
+            )
+        }
+
+        return try {
+            val currentUser = firebaseAuthClient.currentUser()
+                ?: return Result.failure(
+                    IllegalStateException("Session expired. Please return to login and sign in to resend the verification email.")
+                )
+            val targetEmail = currentUser.email.ifBlank { _pendingVerificationEmail.value.orEmpty() }
+            firebaseAuthClient.sendEmailVerification()
+            lastVerificationEmailSentAtMillis = now
+            Result.success(
+                "Verification email resent to $targetEmail. Please check your inbox and spam folder."
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Failed to resend verification email", e)
+            Result.failure(
+                IllegalStateException(
+                    mapFirebaseAuthErrorMessage(
+                        e,
+                        "Could not resend verification email right now. Please wait a moment and try again."
+                    )
+                )
+            )
+        }
+    }
+
+    /**
+     * Sends a password reset email using Firebase's native `FirebaseAuth.getInstance().sendPasswordResetEmail(email)`.
+     * Validates the email address, prevents repeated rapid submissions for the same email, and returns a friendly
+     * confirmation message without leaking account existence.
+     */
+    suspend fun sendPasswordResetEmail(email: String): Result<String> {
+        val cleanEmail = email.trim().lowercase(Locale.US)
+        if (cleanEmail.isBlank()) {
+            return Result.failure(IllegalArgumentException("Please enter your registered email address."))
+        }
+        if (!EMAIL_REGEX.matches(cleanEmail)) {
+            return Result.failure(IllegalArgumentException("Please enter a valid email address."))
+        }
+
+        val now = clockMillis()
+        val lastSentAt = recentPasswordResetRequests[cleanEmail] ?: 0L
+        val elapsedSeconds = (now - lastSentAt) / 1000L
+        if (lastSentAt > 0L && elapsedSeconds < PASSWORD_RESET_COOLDOWN_SECONDS) {
+            val remaining = (PASSWORD_RESET_COOLDOWN_SECONDS - elapsedSeconds).coerceAtLeast(1L)
+            return Result.failure(
+                IllegalStateException("A reset link was just requested for this email. Please wait ${remaining}s before trying again.")
+            )
+        }
+
+        return try {
+            firebaseAuthClient.sendPasswordResetEmail(cleanEmail)
+            recentPasswordResetRequests[cleanEmail] = now
+            Result.success(PASSWORD_RESET_SUCCESS_MESSAGE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            // Do not leak whether an account exists; show the standard privacy-preserving message
+            recentPasswordResetRequests[cleanEmail] = now
+            Result.success(PASSWORD_RESET_SUCCESS_MESSAGE)
+        } catch (e: Exception) {
+            Log.w("Auth", "sendPasswordResetEmail failed for $cleanEmail", e)
+            Result.failure(
+                IllegalStateException(
+                    mapFirebaseAuthErrorMessage(
+                        e,
+                        "Unable to send password reset email right now. Please check your internet connection and try again."
+                    )
+                )
+            )
+        }
+    }
+
+    /**
+     * Leaves the email verification screen and signs out the unverified Firebase session
+     * so the user can return cleanly to the login screen without deleting any local or cloud data.
+     */
+    suspend fun cancelPendingEmailVerification() {
+        withContext(NonCancellable) {
+            _pendingVerificationEmail.value = null
+            runCatching { firebaseAuthClient.signOut() }
+            _session.value = null
+            syncEngine?.setAuthenticatedUser(null, isGoogleAccount = false)
+        }
+    }
+
+    private suspend fun completeVerifiedEmailLogin(
+        firebaseUid: String,
+        cleanEmail: String,
+        displayName: String?,
+        previousLocal: LocalUserEntity?,
+        passwordForCache: String?
+    ): AuthResult {
+        val currentCurrency = preferences.getPreferredCurrency()
+        val currentUnit = preferences.preferredMeasurementUnit.first()
+        val fallbackName = previousLocal?.fullName?.ifBlank {
+            displayName ?: "Builder"
+        } ?: (displayName ?: "Builder")
+
+        val remoteProfile = firestoreProfiles.ensureUserProfile(
+            uid = firebaseUid,
+            fullName = fallbackName,
+            email = cleanEmail,
+            preferredCurrency = currentCurrency,
+            preferredMeasurementUnit = currentUnit.name,
+            countryIso = previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso,
+            countryFlag = previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag,
+            countryDialCode = previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode,
+            phoneNumber = previousLocal?.phoneNumber ?: ""
+        ).getOrNull() ?: firestoreProfiles.getUserProfile(firebaseUid)
+
+        applyRemotePreferencesIfPresent(remoteProfile)
+
+        val (hash, salt) = if (passwordForCache != null) {
+            PasswordHasher.hashPassword(passwordForCache)
+        } else if (previousLocal != null) {
+            previousLocal.passwordHash to previousLocal.passwordSalt
+        } else {
+            "" to ""
+        }
+
+        val resolvedEntity = LocalUserEntity(
+            id = firebaseUid,
+            fullName = remoteProfile?.fullName?.ifBlank { fallbackName } ?: fallbackName,
+            email = cleanEmail,
+            countryIso = remoteProfile?.countryIso?.ifBlank {
+                previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso
+            } ?: previousLocal?.countryIso ?: CountryCodeCatalog.defaultCountry.iso,
+            countryFlag = remoteProfile?.countryFlag?.ifBlank {
+                previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag
+            } ?: previousLocal?.countryFlag ?: CountryCodeCatalog.defaultCountry.flag,
+            countryDialCode = remoteProfile?.countryDialCode?.ifBlank {
+                previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode
+            } ?: previousLocal?.countryDialCode ?: CountryCodeCatalog.defaultCountry.dialCode,
+            phoneNumber = remoteProfile?.phoneNumber?.ifBlank {
+                previousLocal?.phoneNumber ?: ""
+            } ?: previousLocal?.phoneNumber ?: "",
+            passwordHash = hash,
+            passwordSalt = salt
+        )
+        localUserDao.upsertUser(resolvedEntity)
+        preferences.setActiveLocalUserId(firebaseUid)
+        if (remoteProfile != null) {
+            preferences.markInitialSetupCompleted(firebaseUid)
+        }
+
+        val session = AuthSession(
+            uid = firebaseUid,
+            fullName = resolvedEntity.fullName,
+            email = resolvedEntity.email,
+            countryIso = resolvedEntity.countryIso,
+            countryFlag = resolvedEntity.countryFlag,
+            countryDialCode = resolvedEntity.countryDialCode,
+            phoneNumber = resolvedEntity.phoneNumber,
+            isGoogleAccount = false
+        )
+        _session.value = session
+        syncEngine?.setAuthenticatedUser(firebaseUid, isGoogleAccount = false)
+        return AuthResult.Success(session)
+    }
+
+    private fun mapFirebaseAuthErrorMessage(error: Throwable, fallback: String): String {
+        val raw = (error.message ?: "").uppercase(Locale.US)
+        val code = (error as? FirebaseAuthException)?.errorCode?.uppercase(Locale.US).orEmpty()
+        return when {
+            code == "ERROR_INVALID_EMAIL" || raw.contains("INVALID_EMAIL") ->
+                "Please enter a valid email address."
+            code == "ERROR_EMAIL_ALREADY_IN_USE" || raw.contains("EMAIL_EXISTS") ->
+                "An account with this email already exists. Please sign in instead."
+            code == "ERROR_WEAK_PASSWORD" || raw.contains("WEAK_PASSWORD") ->
+                "Password is too weak. Please use at least 6 characters."
+            code == "ERROR_USER_DISABLED" || raw.contains("USER_DISABLED") ->
+                "This account has been disabled. Please contact support."
+            raw.contains("TOO_MANY_ATTEMPTS_TRY_LATER") ||
+                raw.contains("TOO-MANY-REQUESTS") ||
+                raw.contains("ERROR_TOO_MANY_REQUESTS") ||
+                raw.contains("BLOCKED ALL REQUESTS") ->
+                "Too many requests were sent recently. Please wait a few minutes before trying again."
+            raw.contains("NETWORK_ERROR") ||
+                raw.contains("UNABLE TO RESOLVE HOST") ||
+                raw.contains("FAILED TO CONNECT") ->
+                "Network connection unavailable. Please check your internet connection and try again."
+            else -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: fallback
         }
     }
 
@@ -548,7 +896,7 @@ class AuthRepository(
         phoneNumber: String
     ): Result<AuthSession> {
         val current = _session.value ?: return Result.failure(IllegalStateException("Not signed in"))
-        val activeUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: current.uid
+        val activeUid = runCatching { firebaseAuthClient.currentUser()?.uid }.getOrNull() ?: current.uid
         val cleanName = fullName.trim().ifBlank { current.fullName }.take(100)
         val cleanPhone = phoneNumber.filter { it.isDigit() || it == '-' || it == ' ' }.trim().take(24)
         val preferredCurrency = preferences.getPreferredCurrency()
@@ -598,7 +946,7 @@ class AuthRepository(
 
     suspend fun syncPreferredCurrency(currencyCode: String) {
         preferences.setPreferredCurrency(currencyCode)
-        val activeUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: _session.value?.uid
+        val activeUid = runCatching { firebaseAuthClient.currentUser()?.uid }.getOrNull() ?: _session.value?.uid
         if (!activeUid.isNullOrBlank()) {
             runCatching {
                 firestoreProfiles.updatePreferredCurrency(activeUid, currencyCode)
@@ -608,7 +956,7 @@ class AuthRepository(
 
     suspend fun syncPreferredMeasurementUnit(unit: MeasurementUnit) {
         preferences.setPreferredMeasurementUnit(unit)
-        val activeUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: _session.value?.uid
+        val activeUid = runCatching { firebaseAuthClient.currentUser()?.uid }.getOrNull() ?: _session.value?.uid
         if (!activeUid.isNullOrBlank()) {
             runCatching {
                 firestoreProfiles.updatePreferredMeasurementUnit(activeUid, unit.name)
@@ -618,11 +966,16 @@ class AuthRepository(
 
     suspend fun signOut(context: Context) {
         withContext(NonCancellable) {
-            runCatching { Firebase.auth.signOut() }
+            _pendingVerificationEmail.value = null
+            runCatching { firebaseAuthClient.signOut() }
             runCatching {
-                val activityOrApp = context.findActivity() ?: appContext
-                CredentialManager.create(activityOrApp)
-                    .clearCredentialState(ClearCredentialStateRequest())
+                val activity = context.findActivity()
+                if (activity != null) {
+                    withTimeoutOrNull(1500L) {
+                        CredentialManager.create(activity)
+                            .clearCredentialState(ClearCredentialStateRequest())
+                    }
+                }
             }
             runCatching { preferences.setActiveLocalUserId(null) }
             syncEngine?.setAuthenticatedUser(null, isGoogleAccount = false)
@@ -643,10 +996,6 @@ class AuthRepository(
         }
     }
 
-    private fun FirebaseUser.isGoogleProviderUser(): Boolean {
-        return providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
-    }
-
     private fun resolveWebClientId(): String? {
         return runCatching {
             appContext.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
@@ -664,5 +1013,9 @@ class AuthRepository(
 
     companion object {
         private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        const val VERIFICATION_RESEND_COOLDOWN_SECONDS = 30L
+        const val PASSWORD_RESET_COOLDOWN_SECONDS = 30L
+        const val PASSWORD_RESET_SUCCESS_MESSAGE =
+            "If an account exists for this email, a password reset link will be sent. Please check your inbox and spam folder."
     }
 }

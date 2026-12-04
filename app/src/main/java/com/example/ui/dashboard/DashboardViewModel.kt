@@ -69,13 +69,8 @@ class DashboardViewModel(
             allExpenses.filter { it.expense.projectId in scopedProjectIds }
         }
 
-        val currencies = scopedProjects.map { it.currencyCode }.distinct()
-        val primaryCurrency = if (validSelectedId != null) {
-            currencies.firstOrNull() ?: preferredCurrency
-        } else {
-            preferredCurrency.ifBlank { currencies.firstOrNull() ?: "USD" }
-        }
-        val mixedCurrencies = currencies.size > 1 && validSelectedId == null
+        val primaryCurrency = preferredCurrency.trim().uppercase().ifBlank { "USD" }
+        val mixedCurrencies = false
 
         val totalBudget = scopedProjects.sumOf { it.estimatedBudget }
         val totalExpenses = scopedExpenses.sumOf { it.expense.totalAmount }

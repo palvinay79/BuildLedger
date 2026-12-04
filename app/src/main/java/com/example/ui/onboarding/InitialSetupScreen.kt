@@ -305,13 +305,9 @@ fun InitialSetupScreen(
             when (step) {
                 0 -> {
                     val q = languageQuery.trim().lowercase()
-                    val filteredIndian = remember(q) {
-                        if (q.isEmpty()) SupportedLanguages.indian
-                        else SupportedLanguages.indian.filter { it.matchesQuery(q) }
-                    }
-                    val filteredIntl = remember(q) {
-                        if (q.isEmpty()) SupportedLanguages.international
-                        else SupportedLanguages.international.filter { it.matchesQuery(q) }
+                    val filteredLanguages = remember(q) {
+                        if (q.isEmpty()) SupportedLanguages.all
+                        else SupportedLanguages.all.filter { it.matchesQuery(q) }
                     }
                     val showSystem = remember(q, detectedSystemLanguage) {
                         q.isEmpty() ||
@@ -360,6 +356,32 @@ fun InitialSetupScreen(
                                     .testTag("setup_language_search")
                             )
                         }
+                        if (filteredLanguages.isNotEmpty()) {
+                            item(key = "setup_all_lang_hdr") {
+                                Text(
+                                    text = stringResource(R.string.settings_language_all_group),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                )
+                            }
+                            items(filteredLanguages, key = { "setup_lang_${it.tag}" }) { lang ->
+                                LanguageOptionCard(
+                                    flag = lang.flag,
+                                    nativeName = lang.nativeName,
+                                    subtitle = lang.englishName,
+                                    isSelected = effectiveLanguageTag.equals(lang.tag, ignoreCase = true),
+                                    isRtl = lang.isRtl,
+                                    badgeText = if (lang.tag == InitialSetupDefaults.DEFAULT_LANGUAGE_TAG) defaultBadge else null,
+                                    testTag = "setup_lang_${lang.tag}",
+                                    onClick = {
+                                        selectedLanguageTag = lang.tag
+                                        AppLocaleManager.setLanguage(context, lang.tag)
+                                    }
+                                )
+                            }
+                        }
                         if (showSystem) {
                             item(key = "setup_system") {
                                 LanguageOptionCard(
@@ -376,58 +398,6 @@ fun InitialSetupScreen(
                                     onClick = {
                                         selectedLanguageTag = SupportedLanguages.SYSTEM_DEFAULT_TAG
                                         AppLocaleManager.setLanguage(context, SupportedLanguages.SYSTEM_DEFAULT_TAG)
-                                    }
-                                )
-                            }
-                        }
-                        if (filteredIndian.isNotEmpty()) {
-                            item(key = "setup_indian_hdr") {
-                                Text(
-                                    text = stringResource(R.string.settings_language_indian_group),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                                )
-                            }
-                            items(filteredIndian, key = { "setup_in_${it.tag}" }) { lang ->
-                                LanguageOptionCard(
-                                    flag = lang.flag,
-                                    nativeName = lang.nativeName,
-                                    subtitle = lang.englishName,
-                                    isSelected = effectiveLanguageTag.equals(lang.tag, ignoreCase = true),
-                                    isRtl = lang.isRtl,
-                                    badgeText = if (lang.tag == InitialSetupDefaults.DEFAULT_LANGUAGE_TAG) defaultBadge else null,
-                                    testTag = "setup_lang_${lang.tag}",
-                                    onClick = {
-                                        selectedLanguageTag = lang.tag
-                                        AppLocaleManager.setLanguage(context, lang.tag)
-                                    }
-                                )
-                            }
-                        }
-                        if (filteredIntl.isNotEmpty()) {
-                            item(key = "setup_intl_hdr") {
-                                Text(
-                                    text = stringResource(R.string.settings_language_international_group),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                                )
-                            }
-                            items(filteredIntl, key = { "setup_intl_${it.tag}" }) { lang ->
-                                LanguageOptionCard(
-                                    flag = lang.flag,
-                                    nativeName = lang.nativeName,
-                                    subtitle = lang.englishName,
-                                    isSelected = effectiveLanguageTag.equals(lang.tag, ignoreCase = true),
-                                    isRtl = lang.isRtl,
-                                    badgeText = null,
-                                    testTag = "setup_lang_${lang.tag}",
-                                    onClick = {
-                                        selectedLanguageTag = lang.tag
-                                        AppLocaleManager.setLanguage(context, lang.tag)
                                     }
                                 )
                             }

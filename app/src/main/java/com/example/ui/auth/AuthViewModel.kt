@@ -10,6 +10,7 @@ import com.example.data.auth.AuthSession
 import com.example.data.auth.CountryCodeCatalog
 import com.example.data.auth.CountryCodeOption
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,21 +22,37 @@ enum class AuthMode {
     REGISTER
 }
 
+enum class AuthScreenDestination {
+    CREDENTIALS,
+    VERIFY_EMAIL,
+    FORGOT_PASSWORD
+}
+
 data class AuthUiState(
     val mode: AuthMode = AuthMode.LOGIN,
+    val destination: AuthScreenDestination = AuthScreenDestination.CREDENTIALS,
     val fullName: String = "",
     val email: String = "",
     val selectedCountry: CountryCodeOption = CountryCodeCatalog.defaultCountry,
     val phoneNumber: String = "",
     val password: String = "",
     val confirmPassword: String = "",
+    val verificationEmail: String = "",
+    val verificationInfoMessage: String? = null,
+    val isResendingVerification: Boolean = false,
+    val resendCooldownSeconds: Int = 0,
+    val forgotPasswordEmail: String = "",
+    val forgotPasswordSuccessMessage: String? = null,
+    val isSendingPasswordReset: Boolean = false,
+    val resetCooldownSeconds: Int = 0,
     val isLoading: Boolean = false,
     val isGoogleLoading: Boolean = false,
     val errorMessage: String? = null
 )
 
 class AuthViewModel(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val cooldownTickMillis: Long = 1000L
 ) : ViewModel() {
 
     val session: StateFlow<AuthSession?> = authRepository.session
@@ -45,9 +62,35 @@ class AuthViewModel(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var silentSignInJob: Job? = null
+    private var resendCooldownJob: Job? = null
+    private var resetCooldownJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            authRepository.pendingVerificationEmail.collect { pendingEmail ->
+                if (!pendingEmail.isNullOrBlank()) {
+                    _uiState.update { current ->
+                        current.copy(
+                            destination = AuthScreenDestination.VERIFY_EMAIL,
+                            verificationEmail = pendingEmail,
+                            verificationInfoMessage = current.verificationInfoMessage
+                                ?: "Please verify your email address ($pendingEmail) to continue."
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun setMode(mode: AuthMode) {
-        _uiState.update { it.copy(mode = mode, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                mode = mode,
+                destination = AuthScreenDestination.CREDENTIALS,
+                errorMessage = null,
+                forgotPasswordSuccessMessage = null
+            )
+        }
     }
 
     fun updateFullName(value: String) {
@@ -74,7 +117,198 @@ class AuthViewModel(
         _uiState.update { it.copy(confirmPassword = value, errorMessage = null) }
     }
 
+    fun openForgotPassword() {
+        _uiState.update {
+            it.copy(
+                destination = AuthScreenDestination.FORGOT_PASSWORD,
+                forgotPasswordEmail = it.email.trim(),
+                forgotPasswordSuccessMessage = null,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun updateForgotPasswordEmail(value: String) {
+        _uiState.update {
+            it.copy(
+                forgotPasswordEmail = value,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun submitForgotPassword() {
+        val current = _uiState.value
+        if (current.isSendingPasswordReset || current.isLoading || current.resetCooldownSeconds > 0) return
+        val targetEmail = current.forgotPasswordEmail.trim()
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSendingPasswordReset = true,
+                    errorMessage = null,
+                    forgotPasswordSuccessMessage = null
+                )
+            }
+            val result = authRepository.sendPasswordResetEmail(targetEmail)
+            result.fold(
+                onSuccess = { msg ->
+                    _uiState.update {
+                        it.copy(
+                            isSendingPasswordReset = false,
+                            forgotPasswordSuccessMessage = msg,
+                            errorMessage = null
+                        )
+                    }
+                    startResetCooldown(AuthRepository.PASSWORD_RESET_COOLDOWN_SECONDS.toInt())
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSendingPasswordReset = false,
+                            errorMessage = err.message ?: "Unable to send password reset email. Please try again."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun resendVerificationEmail() {
+        val current = _uiState.value
+        if (current.isResendingVerification || current.isLoading || current.resendCooldownSeconds > 0) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isResendingVerification = true,
+                    errorMessage = null
+                )
+            }
+            val result = authRepository.resendVerificationEmail()
+            result.fold(
+                onSuccess = { msg ->
+                    _uiState.update {
+                        it.copy(
+                            isResendingVerification = false,
+                            verificationInfoMessage = msg,
+                            errorMessage = null
+                        )
+                    }
+                    startResendCooldown(AuthRepository.VERIFICATION_RESEND_COOLDOWN_SECONDS.toInt())
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isResendingVerification = false,
+                            errorMessage = err.message ?: "Could not resend verification email."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun checkEmailVerifiedAndContinue() {
+        val current = _uiState.value
+        if (current.isLoading || current.isResendingVerification) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            when (val result = authRepository.checkEmailVerificationAndContinue()) {
+                is AuthResult.Success -> _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        destination = AuthScreenDestination.CREDENTIALS,
+                        verificationInfoMessage = null,
+                        errorMessage = null
+                    )
+                }
+                is AuthResult.VerificationRequired -> _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        destination = AuthScreenDestination.VERIFY_EMAIL,
+                        verificationEmail = result.email,
+                        errorMessage = result.message
+                    )
+                }
+                AuthResult.Cancelled -> _uiState.update {
+                    it.copy(isLoading = false)
+                }
+                is AuthResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = result.message)
+                }
+            }
+        }
+    }
+
+    fun backToLogin() {
+        resendCooldownJob?.cancel()
+        resendCooldownJob = null
+        resetCooldownJob?.cancel()
+        resetCooldownJob = null
+        viewModelScope.launch {
+            if (_uiState.value.destination == AuthScreenDestination.VERIFY_EMAIL) {
+                authRepository.cancelPendingEmailVerification()
+            }
+            _uiState.update {
+                it.copy(
+                    mode = AuthMode.LOGIN,
+                    destination = AuthScreenDestination.CREDENTIALS,
+                    password = "",
+                    confirmPassword = "",
+                    isLoading = false,
+                    isResendingVerification = false,
+                    isSendingPasswordReset = false,
+                    resendCooldownSeconds = 0,
+                    resetCooldownSeconds = 0,
+                    verificationInfoMessage = null,
+                    forgotPasswordSuccessMessage = null,
+                    errorMessage = null
+                )
+            }
+        }
+    }
+
+    private fun startResendCooldown(seconds: Int) {
+        resendCooldownJob?.cancel()
+        if (cooldownTickMillis <= 0L) {
+            _uiState.update { it.copy(resendCooldownSeconds = 0) }
+            return
+        }
+        resendCooldownJob = viewModelScope.launch {
+            for (remaining in seconds downTo 1) {
+                _uiState.update { it.copy(resendCooldownSeconds = remaining) }
+                delay(cooldownTickMillis)
+            }
+            _uiState.update { it.copy(resendCooldownSeconds = 0) }
+        }
+    }
+
+    private fun startResetCooldown(seconds: Int) {
+        resetCooldownJob?.cancel()
+        if (cooldownTickMillis <= 0L) {
+            _uiState.update { it.copy(resetCooldownSeconds = 0) }
+            return
+        }
+        resetCooldownJob = viewModelScope.launch {
+            for (remaining in seconds downTo 1) {
+                _uiState.update { it.copy(resetCooldownSeconds = remaining) }
+                delay(cooldownTickMillis)
+            }
+            _uiState.update { it.copy(resetCooldownSeconds = 0) }
+        }
+    }
+
+    override fun onCleared() {
+        silentSignInJob?.cancel()
+        resendCooldownJob?.cancel()
+        resetCooldownJob?.cancel()
+        super.onCleared()
+    }
+
     fun attemptSilentSignIn(activityContext: Context) {
+        if (_uiState.value.destination != AuthScreenDestination.CREDENTIALS) return
         if (silentSignInJob?.isActive == true) return
         silentSignInJob = viewModelScope.launch {
             authRepository.attemptSilentGoogleSignIn(activityContext)
@@ -89,7 +323,20 @@ class AuthViewModel(
             _uiState.update { it.copy(isGoogleLoading = true, errorMessage = null) }
             when (val result = authRepository.signInWithGoogle(activityContext)) {
                 is AuthResult.Success -> _uiState.update {
-                    it.copy(isGoogleLoading = false, errorMessage = null)
+                    it.copy(
+                        isGoogleLoading = false,
+                        destination = AuthScreenDestination.CREDENTIALS,
+                        errorMessage = null
+                    )
+                }
+                is AuthResult.VerificationRequired -> _uiState.update {
+                    it.copy(
+                        isGoogleLoading = false,
+                        destination = AuthScreenDestination.VERIFY_EMAIL,
+                        verificationEmail = result.email,
+                        verificationInfoMessage = result.message,
+                        errorMessage = null
+                    )
                 }
                 AuthResult.Cancelled -> _uiState.update {
                     it.copy(
@@ -134,10 +381,27 @@ class AuthViewModel(
                 is AuthResult.Success -> _uiState.update {
                     it.copy(
                         isLoading = false,
+                        destination = AuthScreenDestination.CREDENTIALS,
                         password = "",
                         confirmPassword = "",
                         errorMessage = null
                     )
+                }
+                is AuthResult.VerificationRequired -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            destination = AuthScreenDestination.VERIFY_EMAIL,
+                            verificationEmail = result.email,
+                            verificationInfoMessage = result.message,
+                            password = "",
+                            confirmPassword = "",
+                            errorMessage = null
+                        )
+                    }
+                    if (current.mode == AuthMode.REGISTER) {
+                        startResendCooldown(AuthRepository.VERIFICATION_RESEND_COOLDOWN_SECONDS.toInt())
+                    }
                 }
                 AuthResult.Cancelled -> _uiState.update {
                     it.copy(isLoading = false)

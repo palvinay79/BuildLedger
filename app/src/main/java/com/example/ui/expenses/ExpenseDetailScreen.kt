@@ -64,6 +64,7 @@ import java.io.File
 @Composable
 fun ExpenseDetailScreen(
     expenseId: Long,
+    activeCurrencyCode: String = "USD",
     viewModel: ExpensesViewModel,
     onNavigateBack: () -> Unit,
     onEditExpense: (Long) -> Unit,
@@ -126,7 +127,7 @@ fun ExpenseDetailScreen(
         }
 
         val e = current.expense
-        val currency = current.currencyCode
+        val currency = activeCurrencyCode.trim().uppercase().ifBlank { current.currencyCode }
 
         LazyColumn(
             modifier = Modifier

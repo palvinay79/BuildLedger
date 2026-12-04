@@ -502,6 +502,7 @@ fun ExpensesScreen(
                 items(state.expenses, key = { it.expense.id }) { detail ->
                     ModernExpenseCard(
                         detail = detail,
+                        currencyCode = state.primaryCurrency,
                         onClick = { onOpenExpenseDetail(detail.expense.id) }
                     )
                 }
@@ -581,6 +582,7 @@ private fun CompactFilterDropdownTrigger(
 @Composable
 private fun ModernExpenseCard(
     detail: ExpenseWithDetails,
+    currencyCode: String,
     onClick: () -> Unit
 ) {
     val semantic = LocalSemanticColors.current
@@ -661,14 +663,14 @@ private fun ModernExpenseCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = Formatters.formatCurrency(detail.expense.totalAmount, detail.currencyCode),
+                    text = Formatters.formatCurrency(detail.expense.totalAmount, currencyCode),
                     style = NumericMediumStyle,
                     fontWeight = FontWeight.Bold
                 )
                 PaymentStatusBadge(status = detail.expense.paymentStatus)
                 if (detail.expense.paymentStatus == PaymentStatus.PARTIALLY_PAID) {
                     Text(
-                        text = "Due ${Formatters.formatCompactCurrency(detail.expense.unpaidAmount, detail.currencyCode)}",
+                        text = "Due ${Formatters.formatCompactCurrency(detail.expense.unpaidAmount, currencyCode)}",
                         style = NumericSmallStyle,
                         color = semantic.unpaid
                     )

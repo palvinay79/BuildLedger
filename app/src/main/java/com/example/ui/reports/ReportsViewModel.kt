@@ -8,10 +8,12 @@ import com.example.data.local.PaymentStatus
 import com.example.data.local.ProjectEntity
 import com.example.data.repository.ConstructionRepository
 import com.example.domain.util.Formatters
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import java.util.Calendar
 
@@ -61,7 +63,8 @@ data class ReportsUiState(
 }
 
 class ReportsViewModel(
-    private val repository: ConstructionRepository
+    private val repository: ConstructionRepository,
+    preferredCurrencyFlow: Flow<String> = flowOf("USD")
 ) : ViewModel() {
 
     private val reportTypeFlow = MutableStateFlow(ReportType.MONTHLY)
@@ -86,8 +89,9 @@ class ReportsViewModel(
     val uiState: StateFlow<ReportsUiState> = combine(
         repository.observeAllProjects(),
         repository.observeAllExpenses(),
-        paramsFlow
-    ) { allProjects, allExpenses, params ->
+        paramsFlow,
+        preferredCurrencyFlow
+    ) { allProjects, allExpenses, params, preferredCurrency ->
         val scopedByProject = if (params.projectId != null) {
             allExpenses.filter { it.expense.projectId == params.projectId }
         } else {
@@ -103,10 +107,7 @@ class ReportsViewModel(
         }
 
         val selectedProject = params.projectId?.let { id -> allProjects.firstOrNull { it.id == id } }
-        val currency = selectedProject?.currencyCode
-            ?: filtered.firstOrNull()?.currencyCode
-            ?: allProjects.firstOrNull()?.currencyCode
-            ?: "USD"
+        val currency = preferredCurrency.trim().uppercase().ifBlank { "USD" }
 
         val totalSpend = filtered.sumOf { it.expense.totalAmount }
         val totalPaid = filtered.sumOf { it.expense.paidAmount }
@@ -121,7 +122,8 @@ class ReportsViewModel(
             type = params.type,
             projects = if (selectedProject != null) listOf(selectedProject) else allProjects,
             expenses = filtered,
-            totalSpend = totalSpend
+            totalSpend = totalSpend,
+            currencyCode = currency
         )
 
         ReportsUiState(
@@ -164,7 +166,8 @@ class ReportsViewModel(
         type: ReportType,
         projects: List<ProjectEntity>,
         expenses: List<ExpenseWithDetails>,
-        totalSpend: Double
+        totalSpend: Double,
+        currencyCode: String
     ): List<ReportBucketRow> {
         val safeTotal = totalSpend.coerceAtLeast(1.0)
         return when (type) {
@@ -292,7 +295,7 @@ class ReportsViewModel(
                     val ratio = if (proj.estimatedBudget > 0.0) (actual / proj.estimatedBudget).toFloat() else 0f
                     ReportBucketRow(
                         title = proj.name,
-                        subtitle = "Budget: ${Formatters.formatCurrency(proj.estimatedBudget, proj.currencyCode)} · ${String.format("%.1f%%", ratio * 100f)} used",
+                        subtitle = "Budget: ${Formatters.formatCurrency(proj.estimatedBudget, currencyCode)} · ${String.format("%.1f%%", ratio * 100f)} used",
                         amount = actual,
                         secondaryAmount = remaining,
                         secondaryLabel = if (remaining >= 0) "Remaining" else "Over Budget",
@@ -305,11 +308,14 @@ class ReportsViewModel(
     }
 
     companion object {
-        fun factory(repository: ConstructionRepository): ViewModelProvider.Factory =
+        fun factory(
+            repository: ConstructionRepository,
+            preferredCurrencyFlow: Flow<String> = flowOf("USD")
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return ReportsViewModel(repository) as T
+                    return ReportsViewModel(repository, preferredCurrencyFlow) as T
                 }
             }
     }

@@ -30,10 +30,14 @@ data class UserProfileDocument(
     val updatedAt: Timestamp? = null
 )
 
-class UserProfileFirestoreRepository(context: Context) {
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
-        context.applicationContext.getString(R.string.firestore_database_id)
-    )
+open class UserProfileFirestoreRepository(context: Context? = null) {
+    private val appContext: Context? = context?.applicationContext
+    private val db: FirebaseFirestore by lazy {
+        val ctx = requireNotNull(appContext) { "Context is required for default FirebaseFirestore instance" }
+        FirebaseFirestore.getInstance(
+            ctx.getString(R.string.firestore_database_id)
+        )
+    }
 
     fun observeUserProfile(uid: String): Flow<UserProfileDocument?> = callbackFlow {
         val docRef = db.collection("users").document(uid)
@@ -58,7 +62,7 @@ class UserProfileFirestoreRepository(context: Context) {
         awaitClose { listener.remove() }
     }
 
-    suspend fun getUserProfile(uid: String): UserProfileDocument? {
+    open suspend fun getUserProfile(uid: String): UserProfileDocument? {
         return try {
             val snapshot = db.collection("users").document(uid).get().await()
             if (snapshot.exists()) {
@@ -79,7 +83,7 @@ class UserProfileFirestoreRepository(context: Context) {
         }
     }
 
-    suspend fun ensureUserProfile(
+    open suspend fun ensureUserProfile(
         uid: String,
         fullName: String,
         email: String,
@@ -101,7 +105,7 @@ class UserProfileFirestoreRepository(context: Context) {
         phoneNumber = phoneNumber
     )
 
-    suspend fun ensureProfileOnGoogleSignIn(
+    open suspend fun ensureProfileOnGoogleSignIn(
         uid: String,
         fullName: String,
         email: String,

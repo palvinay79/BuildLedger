@@ -17,8 +17,7 @@ import java.util.Locale
 
 enum class LanguageGroup {
     SYSTEM,
-    INDIAN,
-    INTERNATIONAL
+    STANDARD
 }
 
 data class AppLanguage(
@@ -33,11 +32,14 @@ data class AppLanguage(
 
 /**
  * Central, extensible catalog of all supported app languages.
+ * English is always first and the default language, followed by all other supported languages
+ * including Hindi and Urdu in a single unified list.
  * Adding a new language only requires appending an entry here, adding its
  * `res/values-<qualifier>/strings.xml` resource file, and listing it in `res/xml/locales_config.xml`.
  */
 object SupportedLanguages {
     const val SYSTEM_DEFAULT_TAG = ""
+    const val DEFAULT_LANGUAGE_TAG = "en"
 
     val systemDefault = AppLanguage(
         tag = SYSTEM_DEFAULT_TAG,
@@ -50,37 +52,36 @@ object SupportedLanguages {
     )
 
     val all: List<AppLanguage> = listOf(
-        // Indian Languages
-        AppLanguage("en", "en", "English", "English", "🇬🇧", LanguageGroup.INDIAN),
-        AppLanguage("hi", "hi", "हिन्दी", "Hindi", "🇮🇳", LanguageGroup.INDIAN),
-        AppLanguage("ur", "ur", "اردو", "Urdu", "🇵🇰", LanguageGroup.INDIAN, isRtl = true),
+        // Default language (always first)
+        AppLanguage("en", "en", "English", "English", "🇬🇧", LanguageGroup.STANDARD),
 
-        // International Languages
-        AppLanguage("es", "es", "Español", "Spanish", "🇪🇸", LanguageGroup.INTERNATIONAL),
-        AppLanguage("fr", "fr", "Français", "French", "🇫🇷", LanguageGroup.INTERNATIONAL),
-        AppLanguage("de", "de", "Deutsch", "German", "🇩🇪", LanguageGroup.INTERNATIONAL),
-        AppLanguage("pt", "pt", "Português", "Portuguese", "🇵🇹", LanguageGroup.INTERNATIONAL),
-        AppLanguage("ar", "ar", "العربية", "Arabic", "🇸🇦", LanguageGroup.INTERNATIONAL, isRtl = true),
-        AppLanguage("zh-CN", "zh-CN", "简体中文", "Chinese (Simplified)", "🇨🇳", LanguageGroup.INTERNATIONAL),
-        AppLanguage("zh-TW", "zh-TW", "繁體中文", "Chinese (Traditional)", "🇹🇼", LanguageGroup.INTERNATIONAL),
-        AppLanguage("ja", "ja", "日本語", "Japanese", "🇯🇵", LanguageGroup.INTERNATIONAL),
-        AppLanguage("ko", "ko", "한국어", "Korean", "🇰🇷", LanguageGroup.INTERNATIONAL),
-        AppLanguage("ru", "ru", "Русский", "Russian", "🇷🇺", LanguageGroup.INTERNATIONAL),
-        AppLanguage("it", "it", "Italiano", "Italian", "🇮🇹", LanguageGroup.INTERNATIONAL),
-        AppLanguage("nl", "nl", "Nederlands", "Dutch", "🇳🇱", LanguageGroup.INTERNATIONAL),
-        AppLanguage("tr", "tr", "Türkçe", "Turkish", "🇹🇷", LanguageGroup.INTERNATIONAL),
-        AppLanguage("in", "id", "Bahasa Indonesia", "Indonesian", "🇮🇩", LanguageGroup.INTERNATIONAL),
-        AppLanguage("ms", "ms", "Bahasa Melayu", "Malay", "🇲🇾", LanguageGroup.INTERNATIONAL),
-        AppLanguage("th", "th", "ไทย", "Thai", "🇹🇭", LanguageGroup.INTERNATIONAL),
-        AppLanguage("vi", "vi", "Tiếng Việt", "Vietnamese", "🇻🇳", LanguageGroup.INTERNATIONAL),
-        AppLanguage("fa", "fa", "فارسی", "Persian", "🇮🇷", LanguageGroup.INTERNATIONAL, isRtl = true),
-        AppLanguage("pl", "pl", "Polski", "Polish", "🇵🇱", LanguageGroup.INTERNATIONAL),
-        AppLanguage("uk", "uk", "Українська", "Ukrainian", "🇺🇦", LanguageGroup.INTERNATIONAL),
-        AppLanguage("iw", "he", "עברית", "Hebrew", "🇮🇱", LanguageGroup.INTERNATIONAL, isRtl = true)
+        // Other supported languages (including Hindi and Urdu)
+        AppLanguage("hi", "hi", "हिन्दी", "Hindi", "🇮🇳", LanguageGroup.STANDARD),
+        AppLanguage("ur", "ur", "اردو", "Urdu", "🇵🇰", LanguageGroup.STANDARD, isRtl = true),
+        AppLanguage("es", "es", "Español", "Spanish", "🇪🇸", LanguageGroup.STANDARD),
+        AppLanguage("fr", "fr", "Français", "French", "🇫🇷", LanguageGroup.STANDARD),
+        AppLanguage("de", "de", "Deutsch", "German", "🇩🇪", LanguageGroup.STANDARD),
+        AppLanguage("pt", "pt", "Português", "Portuguese", "🇵🇹", LanguageGroup.STANDARD),
+        AppLanguage("ar", "ar", "العربية", "Arabic", "🇸🇦", LanguageGroup.STANDARD, isRtl = true),
+        AppLanguage("zh-CN", "zh-CN", "简体中文", "Chinese (Simplified)", "🇨🇳", LanguageGroup.STANDARD),
+        AppLanguage("zh-TW", "zh-TW", "繁體中文", "Chinese (Traditional)", "🇹🇼", LanguageGroup.STANDARD),
+        AppLanguage("ja", "ja", "日本語", "Japanese", "🇯🇵", LanguageGroup.STANDARD),
+        AppLanguage("ko", "ko", "한국어", "Korean", "🇰🇷", LanguageGroup.STANDARD),
+        AppLanguage("ru", "ru", "Русский", "Russian", "🇷🇺", LanguageGroup.STANDARD),
+        AppLanguage("it", "it", "Italiano", "Italian", "🇮🇹", LanguageGroup.STANDARD),
+        AppLanguage("nl", "nl", "Nederlands", "Dutch", "🇳🇱", LanguageGroup.STANDARD),
+        AppLanguage("tr", "tr", "Türkçe", "Turkish", "🇹🇷", LanguageGroup.STANDARD),
+        AppLanguage("in", "id", "Bahasa Indonesia", "Indonesian", "🇮🇩", LanguageGroup.STANDARD),
+        AppLanguage("ms", "ms", "Bahasa Melayu", "Malay", "🇲🇾", LanguageGroup.STANDARD),
+        AppLanguage("th", "th", "ไทย", "Thai", "🇹🇭", LanguageGroup.STANDARD),
+        AppLanguage("vi", "vi", "Tiếng Việt", "Vietnamese", "🇻🇳", LanguageGroup.STANDARD),
+        AppLanguage("fa", "fa", "فارسی", "Persian", "🇮🇷", LanguageGroup.STANDARD, isRtl = true),
+        AppLanguage("pl", "pl", "Polski", "Polish", "🇵🇱", LanguageGroup.STANDARD),
+        AppLanguage("uk", "uk", "Українська", "Ukrainian", "🇺🇦", LanguageGroup.STANDARD),
+        AppLanguage("iw", "he", "עברית", "Hebrew", "🇮🇱", LanguageGroup.STANDARD, isRtl = true)
     )
 
-    val indian: List<AppLanguage> = all.filter { it.group == LanguageGroup.INDIAN }
-    val international: List<AppLanguage> = all.filter { it.group == LanguageGroup.INTERNATIONAL }
+    val defaultLanguage: AppLanguage = all.first { it.tag == DEFAULT_LANGUAGE_TAG }
 
     fun findByTag(rawTag: String): AppLanguage? {
         val normalized = AppLocaleManager.normalizeTag(rawTag)
@@ -106,7 +107,7 @@ object SupportedLanguages {
         return all.firstOrNull {
             it.tag.equals(normalized, ignoreCase = true) ||
                 it.bcp47Tag.equals(normalized, ignoreCase = true)
-        } ?: all.first { it.tag == "en" }
+        } ?: defaultLanguage
     }
 }
 
@@ -128,7 +129,7 @@ object AppLocaleManager {
     @Volatile
     private var initialized: Boolean = false
 
-    private val _selectedTag = MutableStateFlow(SupportedLanguages.SYSTEM_DEFAULT_TAG)
+    private val _selectedTag = MutableStateFlow(SupportedLanguages.DEFAULT_LANGUAGE_TAG)
     val selectedTagFlow: StateFlow<String> = _selectedTag.asStateFlow()
 
     fun captureSystemLocaleIfNeeded() {
@@ -150,7 +151,10 @@ object AppLocaleManager {
 
     fun getSavedTag(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return normalizeTag(prefs.getString(KEY_SELECTED_TAG, SupportedLanguages.SYSTEM_DEFAULT_TAG).orEmpty())
+        if (!prefs.contains(KEY_SELECTED_TAG)) {
+            return SupportedLanguages.DEFAULT_LANGUAGE_TAG
+        }
+        return normalizeTag(prefs.getString(KEY_SELECTED_TAG, SupportedLanguages.DEFAULT_LANGUAGE_TAG).orEmpty())
     }
 
     fun setLanguage(context: Context, rawTag: String) {
@@ -159,7 +163,7 @@ object AppLocaleManager {
         val validTag = if (normalized.isBlank() || SupportedLanguages.findByTag(normalized) != null) {
             normalized
         } else {
-            SupportedLanguages.SYSTEM_DEFAULT_TAG
+            SupportedLanguages.DEFAULT_LANGUAGE_TAG
         }
 
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -318,7 +322,7 @@ object AppLocaleManager {
     internal fun resetForTesting(systemLocale: Locale = Locale.US) {
         capturedSystemLocale = systemLocale
         initialized = false
-        _selectedTag.value = SupportedLanguages.SYSTEM_DEFAULT_TAG
+        _selectedTag.value = SupportedLanguages.DEFAULT_LANGUAGE_TAG
         Locale.setDefault(systemLocale)
     }
 }

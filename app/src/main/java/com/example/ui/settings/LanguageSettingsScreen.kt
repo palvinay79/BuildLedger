@@ -77,20 +77,17 @@ fun LanguageSettingsScreen(
     val resolvedDisplay = remember(selectedTag) { AppLocaleManager.resolvedDisplayLanguage(selectedTag) }
 
     val queryTrimmed = searchQuery.trim().lowercase()
+    val filteredLanguages = remember(queryTrimmed) {
+        if (queryTrimmed.isEmpty()) SupportedLanguages.all
+        else SupportedLanguages.all.filter { it.matchesQuery(queryTrimmed) }
+    }
     val showSystemDefault = remember(queryTrimmed, detectedSystemLanguage) {
         queryTrimmed.isEmpty() ||
             "system default".contains(queryTrimmed) ||
             detectedSystemLanguage.nativeName.lowercase().contains(queryTrimmed) ||
             detectedSystemLanguage.englishName.lowercase().contains(queryTrimmed)
     }
-    val filteredIndian = remember(queryTrimmed) {
-        if (queryTrimmed.isEmpty()) SupportedLanguages.indian
-        else SupportedLanguages.indian.filter { it.matchesQuery(queryTrimmed) }
-    }
-    val filteredInternational = remember(queryTrimmed) {
-        if (queryTrimmed.isEmpty()) SupportedLanguages.international
-        else SupportedLanguages.international.filter { it.matchesQuery(queryTrimmed) }
-    }
+    val defaultBadge = stringResource(R.string.setup_default_badge)
 
     val previewDate = remember(selectedTag) { Formatters.formatDate(System.currentTimeMillis()) }
     val previewAmount = remember(selectedTag, activeCurrencyCode) {
@@ -308,7 +305,32 @@ fun LanguageSettingsScreen(
                     )
                 }
 
-                // System Default option
+                // Unified Languages list: English first (default), followed by all other languages including Hindi and Urdu
+                if (filteredLanguages.isNotEmpty()) {
+                    item(key = "languages_header") {
+                        Text(
+                            text = stringResource(R.string.settings_language_all_group),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+                        )
+                    }
+                    items(filteredLanguages, key = { "lang_${it.tag}" }) { lang ->
+                        LanguageOptionCard(
+                            flag = lang.flag,
+                            nativeName = lang.nativeName,
+                            subtitle = lang.englishName,
+                            isSelected = selectedTag.equals(lang.tag, ignoreCase = true),
+                            isRtl = lang.isRtl,
+                            badgeText = if (lang.tag == SupportedLanguages.DEFAULT_LANGUAGE_TAG) defaultBadge else null,
+                            testTag = "language_option_${lang.tag}",
+                            onClick = { selectLanguage(lang) }
+                        )
+                    }
+                }
+
+                // System Default option (secondary, below the language list)
                 if (showSystemDefault) {
                     item(key = "system_default") {
                         LanguageOptionCard(
@@ -327,57 +349,7 @@ fun LanguageSettingsScreen(
                     }
                 }
 
-                // Indian Languages group
-                if (filteredIndian.isNotEmpty()) {
-                    item(key = "indian_header") {
-                        Text(
-                            text = stringResource(R.string.settings_language_indian_group),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                        )
-                    }
-                    items(filteredIndian, key = { "in_${it.tag}" }) { lang ->
-                        LanguageOptionCard(
-                            flag = lang.flag,
-                            nativeName = lang.nativeName,
-                            subtitle = lang.englishName,
-                            isSelected = selectedTag.equals(lang.tag, ignoreCase = true),
-                            isRtl = lang.isRtl,
-                            badgeText = null,
-                            testTag = "language_option_${lang.tag}",
-                            onClick = { selectLanguage(lang) }
-                        )
-                    }
-                }
-
-                // International Languages group
-                if (filteredInternational.isNotEmpty()) {
-                    item(key = "intl_header") {
-                        Text(
-                            text = stringResource(R.string.settings_language_international_group),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                        )
-                    }
-                    items(filteredInternational, key = { "intl_${it.tag}" }) { lang ->
-                        LanguageOptionCard(
-                            flag = lang.flag,
-                            nativeName = lang.nativeName,
-                            subtitle = lang.englishName,
-                            isSelected = selectedTag.equals(lang.tag, ignoreCase = true),
-                            isRtl = lang.isRtl,
-                            badgeText = null,
-                            testTag = "language_option_${lang.tag}",
-                            onClick = { selectLanguage(lang) }
-                        )
-                    }
-                }
-
-                if (!showSystemDefault && filteredIndian.isEmpty() && filteredInternational.isEmpty()) {
+                if (!showSystemDefault && filteredLanguages.isEmpty()) {
                     item(key = "no_results") {
                         Column(
                             modifier = Modifier

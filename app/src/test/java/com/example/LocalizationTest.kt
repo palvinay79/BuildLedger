@@ -2,10 +2,15 @@ package com.example
 
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.BuildLedgerDatabase
+import com.example.data.local.ProjectEntity
+import com.example.data.repository.OfflineFirstConstructionRepository
 import com.example.data.repository.ThemePreferencesRepository
 import com.example.domain.calculator.MeasurementUnit
 import com.example.domain.i18n.AppLocaleManager
+import com.example.domain.i18n.LanguageGroup
 import com.example.domain.i18n.SupportedLanguages
 import com.example.domain.util.Formatters
 import com.example.ui.onboarding.InitialSetupDefaults
@@ -46,15 +51,27 @@ class LocalizationTest {
     }
 
     @Test
-    fun supportedLanguagesCatalogHasExactly24LanguagesWithNoDuplicates() {
+    fun supportedLanguagesCatalogHasNoIndianGroupAndEnglishIsFirstAndDefault() {
         assertEquals(24, SupportedLanguages.all.size)
         val uniqueTags = SupportedLanguages.all.map { it.tag.lowercase(Locale.US) }.toSet()
         assertEquals(24, uniqueTags.size)
-        assertEquals(3, SupportedLanguages.indian.size)
-        assertEquals(21, SupportedLanguages.international.size)
 
+        // No Indian language group exists anymore
+        assertFalse(LanguageGroup.entries.any { it.name.equals("INDIAN", ignoreCase = true) })
+        assertTrue(SupportedLanguages.all.all { it.group == LanguageGroup.STANDARD })
+
+        // English must be the very first and default language
+        assertEquals("en", SupportedLanguages.all.first().tag)
+        assertEquals("en", SupportedLanguages.defaultLanguage.tag)
+        assertEquals("en", AppLocaleManager.getSavedTag(context))
+        assertEquals("en", AppLocaleManager.selectedTagFlow.value)
+
+        // Hindi and Urdu remain available in the unified list after English
         val english = SupportedLanguages.all.first { it.tag == "en" }
         val hindi = SupportedLanguages.all.first { it.tag == "hi" }
+        val urdu = SupportedLanguages.all.first { it.tag == "ur" }
+        assertTrue(SupportedLanguages.all.indexOf(hindi) > 0)
+        assertTrue(SupportedLanguages.all.indexOf(urdu) > 0)
         assertEquals("🇬🇧", english.flag)
         assertEquals("🇮🇳", hindi.flag)
         assertEquals(listOf("hi"), SupportedLanguages.all.filter { it.flag == "🇮🇳" }.map { it.tag })
@@ -138,7 +155,7 @@ class LocalizationTest {
     @Test
     fun unknownLanguageSafelyFallsBackToEnglishWithoutCrashing() {
         AppLocaleManager.setLanguage(context, "xx-INVALID")
-        assertEquals(SupportedLanguages.SYSTEM_DEFAULT_TAG, AppLocaleManager.getSavedTag(context))
+        assertEquals(SupportedLanguages.DEFAULT_LANGUAGE_TAG, AppLocaleManager.getSavedTag(context))
 
         val fallbackLocale = AppLocaleManager.resolveLocale("xx-INVALID")
         assertEquals(Locale.ENGLISH, fallbackLocale)
@@ -217,5 +234,54 @@ class LocalizationTest {
         prefsRepo.markInitialSetupCompleted(userA)
         assertTrue(prefsRepo.isInitialSetupCompleted(userA).first())
         assertFalse(prefsRepo.isInitialSetupCompleted(userB).first())
+    }
+
+    @Test
+    fun singleUnifiedCurrencyUpdatesAllProjectsNonDestructively() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, BuildLedgerDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = OfflineFirstConstructionRepository(db)
+            val id1 = repo.saveProject(
+                ProjectEntity(
+                    syncId = "proj_curr_1",
+                    name = "Villa North",
+                    projectType = "Residential",
+                    address = "Plot 1",
+                    clientName = "Client A",
+                    contactNumber = "111",
+                    startDateMillis = 1_710_000_000_000L,
+                    expectedCompletionDateMillis = 1_750_000_000_000L,
+                    estimatedBudget = 100_000.0,
+                    currencyCode = "USD"
+                )
+            )
+            val id2 = repo.saveProject(
+                ProjectEntity(
+                    syncId = "proj_curr_2",
+                    name = "Tower South",
+                    projectType = "Commercial",
+                    address = "Plot 2",
+                    clientName = "Client B",
+                    contactNumber = "222",
+                    startDateMillis = 1_710_000_000_000L,
+                    expectedCompletionDateMillis = 1_750_000_000_000L,
+                    estimatedBudget = 250_000.0,
+                    currencyCode = "EUR"
+                )
+            )
+
+            repo.updateAllProjectsCurrency("INR")
+
+            val allProjects = db.projectDao().getAllProjectsOnce()
+            assertEquals(2, allProjects.size)
+            assertEquals("INR", db.projectDao().getProjectById(id1)?.currencyCode)
+            assertEquals("INR", db.projectDao().getProjectById(id2)?.currencyCode)
+            assertEquals("proj_curr_1", db.projectDao().getProjectById(id1)?.syncId)
+            assertEquals("proj_curr_2", db.projectDao().getProjectById(id2)?.syncId)
+        } finally {
+            db.close()
+        }
     }
 }

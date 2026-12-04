@@ -20,11 +20,13 @@ import com.example.domain.calculator.ExpenseLineDraft
 import com.example.domain.util.Formatters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -96,7 +98,8 @@ data class ExpenseFormState(
 
 class ExpensesViewModel(
     private val repository: ConstructionRepository,
-    private val receiptScannerService: ReceiptScannerService = ReceiptScannerService()
+    private val receiptScannerService: ReceiptScannerService = ReceiptScannerService(),
+    preferredCurrencyFlow: Flow<String> = flowOf("USD")
 ) : ViewModel() {
 
     private val searchQueryFlow = MutableStateFlow("")
@@ -137,8 +140,9 @@ class ExpensesViewModel(
         repository.observeAllExpenses(),
         repository.observeAllProjects(),
         repository.observeAllCategories(),
-        filtersFlow
-    ) { allExpenses, allProjects, allCategories, filters ->
+        filtersFlow,
+        preferredCurrencyFlow
+    ) { allExpenses, allProjects, allCategories, filters, preferredCurrency ->
         val q = filters.query.trim().lowercase()
         val filtered = allExpenses.filter { detail ->
             val matchProject = filters.projectId == null || detail.expense.projectId == filters.projectId
@@ -154,9 +158,7 @@ class ExpensesViewModel(
             matchProject && matchCategory && matchStatus && matchQuery
         }
 
-        val activeCurrency = filters.projectId?.let { id ->
-            allProjects.firstOrNull { it.id == id }?.currencyCode
-        } ?: filtered.firstOrNull()?.currencyCode ?: allProjects.firstOrNull()?.currencyCode ?: "USD"
+        val activeCurrency = preferredCurrency.trim().uppercase().ifBlank { "USD" }
 
         ExpensesListUiState(
             searchQuery = filters.query,
@@ -521,12 +523,13 @@ class ExpensesViewModel(
     companion object {
         fun factory(
             repository: ConstructionRepository,
-            receiptScannerService: ReceiptScannerService = ReceiptScannerService()
+            receiptScannerService: ReceiptScannerService = ReceiptScannerService(),
+            preferredCurrencyFlow: Flow<String> = flowOf("USD")
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return ExpensesViewModel(repository, receiptScannerService) as T
+                    return ExpensesViewModel(repository, receiptScannerService, preferredCurrencyFlow) as T
                 }
             }
     }

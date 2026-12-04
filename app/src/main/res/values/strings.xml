@@ -59,8 +59,7 @@
     <string name="settings_language_system_default">System Default</string>
     <string name="settings_language_system_desc">Follow device language (%1$s)</string>
     <string name="settings_language_current">Current Language</string>
-    <string name="settings_language_indian_group">Indian Languages</string>
-    <string name="settings_language_international_group">International Languages</string>
+    <string name="settings_language_all_group">Languages</string>
     <string name="settings_language_preview">Live Preview</string>
     <string name="settings_language_changed">Language switched to %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>
@@ -115,6 +114,18 @@
     <string name="auth_confirm_password">Confirm Password</string>
     <string name="auth_phone_optional">Mobile Number (Optional)</string>
     <string name="auth_offline_ready">Works offline · Syncs automatically with Firebase Cloud</string>
+    <string name="auth_forgot_password">Forgot Password?</string>
+    <string name="auth_forgot_password_title">Reset Your Password</string>
+    <string name="auth_forgot_password_subtitle">Enter the email address registered with your BuildLedger account and we will send you a password reset link.</string>
+    <string name="auth_send_reset_link">Send Reset Link</string>
+    <string name="auth_reset_link_sent_message">If an account exists for this email, a password reset link will be sent. Please check your inbox and spam folder.</string>
+    <string name="auth_verify_email_title">Verify Your Email</string>
+    <string name="auth_verify_email_subtitle">We sent a verification link to your registered email address:</string>
+    <string name="auth_verify_email_instructions">Open the email and tap the verification link, then tap \"I\'ve Verified – Continue\" below to access your workspace.</string>
+    <string name="auth_verify_continue_button">I\'ve Verified – Continue</string>
+    <string name="auth_resend_verification_button">Resend Verification Email</string>
+    <string name="auth_resend_verification_cooldown">Resend Verification Email (%1$ds)</string>
+    <string name="auth_back_to_login_button">Back to Login</string>
 
     <!-- Dashboard -->
     <string name="dashboard_title">Construction Overview</string>
@@ -179,6 +190,7 @@
     <string name="project_form_name">Project Name *</string>
     <string name="project_form_type">Project Type</string>
     <string name="project_form_currency">Currency</string>
+    <string name="project_form_using_app_currency">Uses app currency (%1$s) — change in Settings</string>
     <string name="project_form_budget">Estimated Budget *</string>
     <string name="project_form_start_date">Start Date</string>
     <string name="project_form_end_date">Target Completion</string>

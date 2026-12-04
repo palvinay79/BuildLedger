@@ -93,6 +93,7 @@ import java.util.UUID
 fun ExpenseFormScreen(
     expenseId: Long?,
     preselectedProjectId: Long?,
+    activeCurrencyCode: String = "USD",
     viewModel: ExpensesViewModel,
     onNavigateBack: () -> Unit,
     onCreateProject: () -> Unit,
@@ -206,7 +207,7 @@ fun ExpenseFormScreen(
     }
 
     val selectedProject = projects.firstOrNull { it.id == form.projectId }
-    val currency = selectedProject?.currencyCode ?: "USD"
+    val currency = activeCurrencyCode.trim().uppercase().ifBlank { "USD" }
     val isEditing = expenseId != null && expenseId > 0L
     val breakdown = form.breakdown
 
@@ -286,7 +287,7 @@ fun ExpenseFormScreen(
                     label = stringResource(R.string.expense_project_label),
                     selectedLabel = selectedProject?.name ?: stringResource(R.string.expense_select_project),
                     options = projects,
-                    optionLabel = { "${it.name} (${it.currencyCode})" },
+                    optionLabel = { it.name },
                     onOptionSelected = { proj ->
                         form = form.copy(projectId = proj.id, projectError = null)
                     },

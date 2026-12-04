@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.util.CurrencyOption
 import com.example.domain.util.Formatters
 import com.example.ui.components.DatePickerOutlinedField
 import com.example.ui.components.DropdownSelectorField
@@ -54,21 +53,17 @@ import com.example.ui.components.DropdownSelectorField
 fun ProjectFormScreen(
     projectId: Long?,
     defaultCurrencyCode: String,
-    availableCurrencies: List<CurrencyOption>,
     viewModel: ProjectsViewModel,
     onNavigateBack: () -> Unit,
     onProjectSaved: (Long) -> Unit
 ) {
-    var form by remember { mutableStateOf(ProjectFormState(currencyCode = defaultCurrencyCode)) }
+    val unifiedCurrencyCode = defaultCurrencyCode.trim().uppercase().ifBlank { "USD" }
+    var form by remember { mutableStateOf(ProjectFormState(currencyCode = unifiedCurrencyCode)) }
     var loaded by remember(projectId) { mutableStateOf(false) }
 
-    LaunchedEffect(projectId, defaultCurrencyCode) {
+    LaunchedEffect(projectId, unifiedCurrencyCode) {
         val loadedForm = viewModel.loadProjectForForm(projectId)
-        form = if (projectId == null || projectId <= 0L) {
-            loadedForm.copy(currencyCode = defaultCurrencyCode)
-        } else {
-            loadedForm
-        }
+        form = loadedForm.copy(currencyCode = unifiedCurrencyCode)
         loaded = true
     }
 
@@ -201,42 +196,41 @@ fun ProjectFormScreen(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = form.estimatedBudgetText,
-                        onValueChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
-                                form = form.copy(estimatedBudgetText = input, budgetError = null)
-                            }
-                        },
-                        label = { Text(stringResource(R.string.project_form_budget)) },
-                        prefix = { Text(Formatters.symbolFor(form.currencyCode)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = form.budgetError != null,
-                        supportingText = form.budgetError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .testTag("project_budget_input")
-                    )
-
-                    val currencyOptions = availableCurrencies.ifEmpty { Formatters.supportedCurrencies }
-                    val selectedCurrency = currencyOptions.firstOrNull {
-                        it.code.equals(form.currencyCode, ignoreCase = true)
-                    } ?: currencyOptions.first()
-
-                    DropdownSelectorField(
-                        label = stringResource(R.string.project_form_currency),
-                        selectedLabel = selectedCurrency.code,
-                        options = currencyOptions,
-                        optionLabel = { it.label },
-                        onOptionSelected = { form = form.copy(currencyCode = it.code) },
-                        modifier = Modifier.weight(0.9f)
-                    )
-                }
+                OutlinedTextField(
+                    value = form.estimatedBudgetText,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            form = form.copy(estimatedBudgetText = input, budgetError = null)
+                        }
+                    },
+                    label = { Text(stringResource(R.string.project_form_budget)) },
+                    prefix = { Text(Formatters.symbolFor(unifiedCurrencyCode)) },
+                    trailingIcon = {
+                        Text(
+                            text = unifiedCurrencyCode,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .testTag("project_budget_currency_badge")
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = form.budgetError != null,
+                    supportingText = {
+                        Text(
+                            text = form.budgetError ?: stringResource(
+                                R.string.project_form_using_app_currency,
+                                unifiedCurrencyCode
+                            )
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("project_budget_input")
+                )
 
                 OutlinedTextField(
                     value = form.description,
@@ -253,7 +247,7 @@ fun ProjectFormScreen(
                 Button(
                     onClick = {
                         viewModel.saveProject(
-                            form = form,
+                            form = form.copy(currencyCode = unifiedCurrencyCode),
                             onSaved = onProjectSaved,
                             onValidationError = { updated -> form = updated }
                         )

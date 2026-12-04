@@ -135,7 +135,8 @@ class ConstructionPdfGenerator(private val context: Context) {
      * tax & discount summary, supplier/buyer info, and non-tax-invoice disclaimer).
      */
     suspend fun generateExpenseBillPdf(
-        detail: ExpenseWithDetails
+        detail: ExpenseWithDetails,
+        currencyCodeOverride: String? = null
     ): GeneratedPdfResult = withContext(Dispatchers.IO) {
         val generatedOn = Formatters.formatDate(System.currentTimeMillis())
         val billTitle = "EXPENSE BILL / PAYMENT RECORD"
@@ -147,7 +148,8 @@ class ConstructionPdfGenerator(private val context: Context) {
             billTitle = billTitle,
             refLabel = refLabel,
             generatedOn = generatedOn,
-            detail = detail
+            detail = detail,
+            currencyCodeOverride = currencyCodeOverride
         )
 
         val document = PdfDocument()
@@ -158,7 +160,8 @@ class ConstructionPdfGenerator(private val context: Context) {
                 billTitle = billTitle,
                 refLabel = refLabel,
                 generatedOn = generatedOn,
-                detail = detail
+                detail = detail,
+                currencyCodeOverride = currencyCodeOverride
             )
 
             val file = outputFile("ExpenseRecord_$refLabel")
@@ -246,7 +249,7 @@ class ConstructionPdfGenerator(private val context: Context) {
                 c.drawText("CLIENT / OWNER", col2X, y + 16f, labelP)
                 c.drawText(truncate(project.clientName.ifBlank { "Not specified" }, 34), col2X, y + 32f, boldValP)
                 c.drawText("Contact: ${truncate(project.contactNumber.ifBlank { "Not specified" }, 34)}", col2X, y + 48f, valP)
-                c.drawText("Currency: ${project.currencyCode}", col2X, y + 64f, valP)
+                c.drawText("Currency: $currencyCode", col2X, y + 64f, valP)
                 c.drawText("Transactions: ${expenses.size}", col2X, y + 80f, valP)
             } else {
                 c.drawText("PORTFOLIO SUMMARY", MARGIN_H + 12f, y + 18f, labelP)
@@ -362,7 +365,7 @@ class ConstructionPdfGenerator(private val context: Context) {
                     c.drawText(truncate(detail.expense.supplierName.ifBlank { "-" }, 15), MARGIN_H + 318f, y + 14f, rowP)
                     c.drawText(PaymentStatus.label(detail.expense.paymentStatus), MARGIN_H + 402f, y + 14f, textPaint(8f, statusColor, bold = true))
                     c.drawText(
-                        Formatters.formatCurrency(detail.expense.totalAmount, detail.currencyCode),
+                        Formatters.formatCurrency(detail.expense.totalAmount, currencyCode),
                         MARGIN_H + CONTENT_WIDTH - 6f,
                         y + 14f,
                         amtP
@@ -430,14 +433,15 @@ class ConstructionPdfGenerator(private val context: Context) {
         billTitle: String,
         refLabel: String,
         generatedOn: String,
-        detail: ExpenseWithDetails
+        detail: ExpenseWithDetails,
+        currencyCodeOverride: String? = null
     ): Int {
         var pageNum = 0
         var page: PdfDocument.Page? = null
         var canvas: Canvas? = null
         var y = 0f
 
-        val currency = detail.currencyCode
+        val currency = currencyCodeOverride?.trim()?.uppercase()?.ifBlank { null } ?: detail.currencyCode
 
         fun startPage() {
             if (page != null && pdfDocument != null) {
