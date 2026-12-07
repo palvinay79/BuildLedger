@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ads.BuildLedgerNativeAdCard
 import com.example.data.local.ExpenseWithDetails
 import com.example.data.local.ProjectEntity
 import com.example.domain.util.Formatters
@@ -60,7 +61,8 @@ fun ReportsScreen(
         periodLabel: String,
         expenses: List<ExpenseWithDetails>,
         currencyCode: String
-    ) -> Unit
+    ) -> Unit,
+    canRequestAds: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
@@ -70,7 +72,7 @@ fun ReportsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Editorial Header
@@ -348,6 +350,15 @@ fun ReportsScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (canRequestAds) {
+            item(key = "reports_native_ad") {
+                BuildLedgerNativeAdCard(
+                    canRequestAds = true,
+                    testTag = "reports_native_ad"
                 )
             }
         }

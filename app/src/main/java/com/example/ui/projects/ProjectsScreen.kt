@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ads.BuildLedgerBannerAd
 import com.example.data.local.ProjectSummary
 import com.example.domain.util.Formatters
 import com.example.ui.components.BudgetProgressBar
@@ -72,7 +73,8 @@ fun ProjectsScreen(
     activeCurrencyCode: String = "USD",
     onCreateProject: () -> Unit,
     onEditProject: (Long) -> Unit,
-    onOpenProjectDetail: (Long) -> Unit
+    onOpenProjectDetail: (Long) -> Unit,
+    canRequestAds: Boolean = false
 ) {
     val state by viewModel.listUiState.collectAsStateWithLifecycle()
     var pendingDelete by remember { mutableStateOf<ProjectSummary?>(null) }
@@ -176,7 +178,7 @@ fun ProjectsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 104.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(state.summaries, key = { it.project.id }) { summary ->
@@ -190,6 +192,15 @@ fun ProjectsScreen(
                         },
                         onRequestDelete = { pendingDelete = summary }
                     )
+                }
+
+                if (canRequestAds) {
+                    item(key = "projects_banner_ad") {
+                        BuildLedgerBannerAd(
+                            canRequestAds = true,
+                            testTag = "projects_banner_ad"
+                        )
+                    }
                 }
             }
         }

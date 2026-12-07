@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 appContainer.repository.ensureDefaultCategories()
                 appContainer.authRepository.restoreSession()
+                appContainer.adsConsentManager.gatherConsentAndInitialize(this@MainActivity)
             }
 
             CompositionLocalProvider(

@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -40,16 +41,71 @@ android {
     }
   }
 
+  // Official Google AdMob test ad unit IDs (always enforced in debug builds to avoid invalid clicks).
+  val googleTestBannerAdUnitId = "ca-app-pub-3940256099942544/9214589741"
+  val googleTestNativeAdUnitId = "ca-app-pub-3940256099942544/2247696110"
+  val googleTestInterstitialAdUnitId = "ca-app-pub-3940256099942544/1033173712"
+
+  // BuildLedger production AdMob IDs (overrideable via .env or environment variables if rotated).
+  val defaultProdAdMobAppId = "ca-app-pub-1969263485267183~2301503238"
+  val defaultProdBannerAdUnitId = "ca-app-pub-1969263485267183/2253788819"
+  val defaultProdNativeAdUnitId = "ca-app-pub-1969263485267183/6120881639"
+  val defaultProdInterstitialAdUnitId = "ca-app-pub-1969263485267183/2246421089"
+
+  val envFileProperties = Properties().apply {
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) {
+      envFile.inputStream().use { load(it) }
+    }
+  }
+  fun resolveOptionalAdMobValue(key: String): String {
+    return (System.getenv(key)?.trim()?.takeIf { it.isNotEmpty() }
+      ?: envFileProperties.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+      ?: "")
+  }
+
+  val configuredAppId = resolveOptionalAdMobValue("ADMOB_APP_ID")
+    .takeIf { it.matches(Regex("^ca-app-pub-\\d{16}~\\d{10}$")) }
+    ?: defaultProdAdMobAppId
+  val configuredReleaseBannerId = resolveOptionalAdMobValue("ADMOB_BANNER_AD_UNIT_ID")
+    .takeIf { it.matches(Regex("^ca-app-pub-\\d{16}/\\d{10}$")) }
+    ?: defaultProdBannerAdUnitId
+  val configuredReleaseNativeId = resolveOptionalAdMobValue("ADMOB_NATIVE_AD_UNIT_ID")
+    .takeIf { it.matches(Regex("^ca-app-pub-\\d{16}/\\d{10}$")) }
+    ?: defaultProdNativeAdUnitId
+  val configuredReleaseInterstitialId = resolveOptionalAdMobValue("ADMOB_INTERSTITIAL_AD_UNIT_ID")
+    .takeIf { it.matches(Regex("^ca-app-pub-\\d{16}/\\d{10}$")) }
+    ?: defaultProdInterstitialAdUnitId
+  val releaseUsingTestIds =
+    configuredReleaseBannerId == googleTestBannerAdUnitId ||
+      configuredReleaseNativeId == googleTestNativeAdUnitId ||
+      configuredReleaseInterstitialId == googleTestInterstitialAdUnitId
+
   buildTypes {
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      manifestPlaceholders["admobAppId"] = configuredAppId
+      buildConfigField("String", "ADMOB_APP_ID", "\"$configuredAppId\"")
+      buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"$configuredReleaseBannerId\"")
+      buildConfigField("String", "ADMOB_NATIVE_AD_UNIT_ID", "\"$configuredReleaseNativeId\"")
+      buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"$configuredReleaseInterstitialId\"")
+      buildConfigField("boolean", "ADMOB_USING_TEST_IDS", releaseUsingTestIds.toString())
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // Debug builds bind BuildLedger's AdMob App ID (so UMP Privacy & Messaging rules match your
+      // AdMob app) while strictly enforcing Google's official test ad unit IDs so real ads are
+      // never served or clicked during development and QA.
+      manifestPlaceholders["admobAppId"] = configuredAppId
+      buildConfigField("String", "ADMOB_APP_ID", "\"$configuredAppId\"")
+      buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"$googleTestBannerAdUnitId\"")
+      buildConfigField("String", "ADMOB_NATIVE_AD_UNIT_ID", "\"$googleTestNativeAdUnitId\"")
+      buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"$googleTestInterstitialAdUnitId\"")
+      buildConfigField("boolean", "ADMOB_USING_TEST_IDS", "true")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -76,6 +132,10 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("ADMOB_APP_ID")
+  ignoreList.add("ADMOB_BANNER_AD_UNIT_ID")
+  ignoreList.add("ADMOB_NATIVE_AD_UNIT_ID")
+  ignoreList.add("ADMOB_INTERSTITIAL_AD_UNIT_ID")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -132,12 +192,11 @@ dependencies {
   // Uncomment to use Firestore:
   implementation(libs.firebase.firestore)
 
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
+  // Email/Password Firebase Authentication (Google Sign-In dependencies removed per user request)
   implementation(libs.firebase.auth)
-  implementation(libs.androidx.credentials)
-  implementation(libs.androidx.credentials.play.services)
-  implementation(libs.googleid)
+  // implementation(libs.androidx.credentials)
+  // implementation(libs.androidx.credentials.play.services)
+  // implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
@@ -147,6 +206,8 @@ dependencies {
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
+  implementation(libs.play.services.ads)
+  implementation(libs.user.messaging.platform)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

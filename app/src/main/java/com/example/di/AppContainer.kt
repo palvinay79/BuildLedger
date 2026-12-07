@@ -1,6 +1,8 @@
 package com.example.di
 
 import android.content.Context
+import com.example.ads.AdsConsentManager
+import com.example.ads.InterstitialAdManager
 import com.example.data.auth.AuthRepository
 import com.example.data.auth.UserProfileFirestoreRepository
 import com.example.data.local.BuildLedgerDatabase
@@ -132,5 +134,13 @@ class AppContainer(context: Context) {
 
     val receiptScannerService: ReceiptScannerService by lazy {
         ReceiptScannerService()
+    }
+
+    val adsConsentManager: AdsConsentManager by lazy {
+        AdsConsentManager(appContext)
+    }
+
+    val interstitialAdManager: InterstitialAdManager by lazy {
+        InterstitialAdManager(appContext)
     }
 }

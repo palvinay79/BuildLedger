@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ads.BuildLedgerBannerAd
 import com.example.data.auth.AuthSession
 import com.example.data.local.ExpenseWithDetails
 import com.example.domain.util.Formatters
@@ -102,7 +103,8 @@ fun DashboardScreen(
     onOpenReports: () -> Unit,
     onOpenExpenseDetail: (Long) -> Unit,
     unreadNotificationCount: Int = 0,
-    onOpenNotifications: () -> Unit = {}
+    onOpenNotifications: () -> Unit = {},
+    canRequestAds: Boolean = false
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val semantic = LocalSemanticColors.current
@@ -140,7 +142,7 @@ fun DashboardScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Sleek Editorial Top Header with Notifications + Account Avatar
@@ -569,6 +571,15 @@ fun DashboardScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (canRequestAds) {
+                item(key = "dashboard_banner_ad") {
+                    BuildLedgerBannerAd(
+                        canRequestAds = true,
+                        testTag = "dashboard_banner_ad"
+                    )
                 }
             }
         }

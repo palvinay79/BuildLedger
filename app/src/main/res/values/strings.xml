@@ -399,4 +399,20 @@
     <string name="setup_get_started">Get Started</string>
     <string name="setup_skip_defaults_note">Skipping applies defaults: English · USD ($) · Inches (in)</string>
     <string name="setup_default_badge">Default</string>
+
+    <!-- Advertising & Privacy -->
+    <string name="ad_attribution_badge">Ad</string>
+    <string name="ad_icon_content_description">Sponsored advertiser icon</string>
+    <string name="settings_ad_privacy_title">Ad Privacy Options</string>
+    <string name="settings_ad_privacy_subtitle">Manage ad consent and personalization preferences</string>
+    <string name="settings_ad_privacy_action">Manage</string>
+    <string name="settings_ad_privacy_updated">Your ad privacy preferences have been updated.</string>
+    <string name="settings_privacy_policy_title">Privacy Policy</string>
+    <string name="settings_privacy_policy_subtitle">How BuildLedger handles cloud sync, ads, and your data</string>
+    <string name="settings_privacy_policy_action">View</string>
+    <string name="privacy_policy_summary_intro">BuildLedger stores your projects, expenses, materials, workers, and reminders locally for offline use and syncs them securely to your private Firebase account.</string>
+    <string name="privacy_policy_ads_heading">Advertising &amp; Google AdMob</string>
+    <string name="privacy_policy_ads_body">BuildLedger displays unobtrusive Banner, Native, and occasional Interstitial ads via Google AdMob at natural navigation points on select non-critical screens. Depending on your region and consent choices, Google AdMob may process your Android Advertising ID, approximate location (IP), and ad interaction metrics to serve and measure ads. BuildLedger never shares your construction projects, expenses, or invoices with advertisers.</string>
+    <string name="privacy_policy_consent_heading">Your Consent &amp; Controls</string>
+    <string name="privacy_policy_consent_body">Where required by GDPR, UK/Swiss privacy rules, or US state laws, BuildLedger uses Google\'s User Messaging Platform (UMP) to request your consent before personalized ads. You can update consent anytime under Ad Privacy Options or reset your Advertising ID in Android Settings → Google → Ads.</string>
 </resources>

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +51,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +63,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,18 +90,11 @@ fun AuthScreen(
     viewModel: AuthViewModel
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var showCountryPicker by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
 
     BackHandler(enabled = state.destination != AuthScreenDestination.CREDENTIALS) {
         viewModel.backToLogin()
-    }
-
-    LaunchedEffect(state.destination) {
-        if (state.destination == AuthScreenDestination.CREDENTIALS) {
-            viewModel.attemptSilentSignIn(context)
-        }
     }
 
     Box(
@@ -240,7 +230,6 @@ fun AuthScreen(
                             passwordVisible = passwordVisible,
                             onTogglePasswordVisible = { passwordVisible = !passwordVisible },
                             onOpenCountryPicker = { showCountryPicker = true },
-                            onGoogleSignIn = { viewModel.signInWithGoogle(context) },
                             viewModel = viewModel
                         )
                     }
@@ -287,7 +276,6 @@ private fun CredentialsCardContent(
     passwordVisible: Boolean,
     onTogglePasswordVisible: () -> Unit,
     onOpenCountryPicker: () -> Unit,
-    onGoogleSignIn: () -> Unit,
     viewModel: AuthViewModel
 ) {
     Column(
@@ -305,75 +293,6 @@ private fun CredentialsCardContent(
             onItemSelected = viewModel::setMode,
             itemTestTag = { "auth_mode_${it.name.lowercase()}" }
         )
-
-        // Google Sign-In Primary Option
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(enabled = !state.isLoading && !state.isGoogleLoading) {
-                    onGoogleSignIn()
-                }
-                .testTag("google_sign_in_button"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (state.isGoogleLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "G",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF4285F4)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.auth_continue_google),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            Text(
-                text = stringResource(R.string.auth_or_email),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-        }
 
         val fieldShape = RoundedCornerShape(15.dp)
         val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -525,7 +444,7 @@ private fun CredentialsCardContent(
                 ) {
                     TextButton(
                         onClick = viewModel::openForgotPassword,
-                        enabled = !state.isLoading && !state.isGoogleLoading,
+                        enabled = !state.isLoading,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -583,7 +502,7 @@ private fun CredentialsCardContent(
 
         Button(
             onClick = viewModel::submitCredentials,
-            enabled = !state.isLoading && !state.isGoogleLoading,
+            enabled = !state.isLoading,
             shape = RoundedCornerShape(16.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             colors = ButtonDefaults.buttonColors(

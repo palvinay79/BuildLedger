@@ -1,6 +1,5 @@
 package com.example.ui.auth
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -46,7 +45,6 @@ data class AuthUiState(
     val isSendingPasswordReset: Boolean = false,
     val resetCooldownSeconds: Int = 0,
     val isLoading: Boolean = false,
-    val isGoogleLoading: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -61,7 +59,6 @@ class AuthViewModel(
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    private var silentSignInJob: Job? = null
     private var resendCooldownJob: Job? = null
     private var resetCooldownJob: Job? = null
 
@@ -301,61 +298,14 @@ class AuthViewModel(
     }
 
     override fun onCleared() {
-        silentSignInJob?.cancel()
         resendCooldownJob?.cancel()
         resetCooldownJob?.cancel()
         super.onCleared()
     }
 
-    fun attemptSilentSignIn(activityContext: Context) {
-        if (_uiState.value.destination != AuthScreenDestination.CREDENTIALS) return
-        if (silentSignInJob?.isActive == true) return
-        silentSignInJob = viewModelScope.launch {
-            authRepository.attemptSilentGoogleSignIn(activityContext)
-        }
-    }
-
-    fun signInWithGoogle(activityContext: Context) {
-        if (_uiState.value.isGoogleLoading || _uiState.value.isLoading) return
-        silentSignInJob?.cancel()
-        silentSignInJob = null
-        viewModelScope.launch {
-            _uiState.update { it.copy(isGoogleLoading = true, errorMessage = null) }
-            when (val result = authRepository.signInWithGoogle(activityContext)) {
-                is AuthResult.Success -> _uiState.update {
-                    it.copy(
-                        isGoogleLoading = false,
-                        destination = AuthScreenDestination.CREDENTIALS,
-                        errorMessage = null
-                    )
-                }
-                is AuthResult.VerificationRequired -> _uiState.update {
-                    it.copy(
-                        isGoogleLoading = false,
-                        destination = AuthScreenDestination.VERIFY_EMAIL,
-                        verificationEmail = result.email,
-                        verificationInfoMessage = result.message,
-                        errorMessage = null
-                    )
-                }
-                AuthResult.Cancelled -> _uiState.update {
-                    it.copy(
-                        isGoogleLoading = false,
-                        errorMessage = "Sign-in was cancelled. Please select a Google account or sign in with email."
-                    )
-                }
-                is AuthResult.Error -> _uiState.update {
-                    it.copy(isGoogleLoading = false, errorMessage = result.message)
-                }
-            }
-        }
-    }
-
     fun submitCredentials() {
         val current = _uiState.value
-        if (current.isLoading || current.isGoogleLoading) return
-        silentSignInJob?.cancel()
-        silentSignInJob = null
+        if (current.isLoading) return
 
         if (current.mode == AuthMode.REGISTER && current.password != current.confirmPassword) {
             _uiState.update { it.copy(errorMessage = "Passwords do not match.") }

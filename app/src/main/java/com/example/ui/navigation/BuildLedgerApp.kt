@@ -1,5 +1,8 @@
 package com.example.ui.navigation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -107,6 +112,7 @@ import com.example.ui.settings.AccountSettingsSheet
 import com.example.ui.settings.CurrencySwitcherSheet
 import com.example.ui.settings.LanguageSettingsScreen
 import com.example.ui.settings.MeasurementUnitSheet
+import com.example.ui.settings.PrivacyPolicyDialog
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
@@ -183,11 +189,18 @@ fun BuildLedgerApp(
     val preferredMeasurementUnit by container.themePreferences.preferredMeasurementUnit
         .collectAsStateWithLifecycle(initialValue = MeasurementUnit.FEET)
     val syncStatus by container.cloudSyncEngine.status.collectAsStateWithLifecycle()
+    val adConsentState by container.adsConsentManager.state.collectAsStateWithLifecycle()
 
     androidx.compose.runtime.LaunchedEffect(session.uid, session.isGoogleAccount) {
         container.cloudSyncEngine.setAuthenticatedUser(session.uid, session.isGoogleAccount)
         container.notificationRepository.onUserSessionStarted(session.uid)
         container.cloudSyncEngine.syncAll()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(adConsentState.canRequestAds, adConsentState.isSdkInitialized) {
+        if (adConsentState.canRequestAds && adConsentState.isSdkInitialized) {
+            container.interstitialAdManager.preload(canRequestAds = true)
+        }
     }
 
     val dashboardViewModel: DashboardViewModel = viewModel(
@@ -227,6 +240,7 @@ fun BuildLedgerApp(
     var showCurrencySheet by remember { mutableStateOf(false) }
     var showMeasurementSheet by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     val dashState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val unreadNotificationCount by container.notificationRepository
         .observeUnreadCount(session.uid)
@@ -315,13 +329,28 @@ fun BuildLedgerApp(
     val topLevelRoutes = remember { TopLevelDestinations.map { it.route }.toSet() }
     val showTopLevelNav = currentRoute in topLevelRoutes
 
-    fun navigateTopLevel(route: String) {
+    fun performTopLevelNavigation(route: String) {
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    fun navigateTopLevel(route: String) {
+        if (route == currentRoute) return
+        val isNonCriticalTabSwitch = route != Routes.CALCULATORS && currentRoute != null
+        if (isNonCriticalTabSwitch && adConsentState.canRequestAds) {
+            container.interstitialAdManager.showIfReady(
+                activity = context.findActivity(),
+                canRequestAds = true,
+                bypassTransitionCount = false,
+                onContinue = { performTopLevelNavigation(route) }
+            )
+        } else {
+            performTopLevelNavigation(route)
         }
     }
 
@@ -332,8 +361,16 @@ fun BuildLedgerApp(
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = if (showTopLevelNav && !useNavigationRail) 88.dp else 12.dp)
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
+            },
+            bottomBar = {
+                if (showTopLevelNav && !useNavigationRail) {
+                    TranslucentFloatingTabBar(
+                        currentRoute = currentRoute,
+                        onSelectRoute = ::navigateTopLevel
+                    )
+                }
             },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -342,6 +379,7 @@ fun BuildLedgerApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .clipToBounds()
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (showTopLevelNav && useNavigationRail) {
@@ -395,7 +433,8 @@ fun BuildLedgerApp(
                                     onOpenReports = { navigateTopLevel(Routes.REPORTS) },
                                     onOpenExpenseDetail = { id -> navController.navigate(Routes.expenseDetail(id)) },
                                     unreadNotificationCount = unreadNotificationCount,
-                                    onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) }
+                                    onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                                    canRequestAds = adConsentState.canRequestAds
                                 )
                             }
 
@@ -405,7 +444,8 @@ fun BuildLedgerApp(
                                     activeCurrencyCode = activeCurrencyCode,
                                     onCreateProject = { navController.navigate(Routes.projectForm()) },
                                     onEditProject = { id -> navController.navigate(Routes.projectForm(id)) },
-                                    onOpenProjectDetail = { id -> navController.navigate(Routes.projectDetail(id)) }
+                                    onOpenProjectDetail = { id -> navController.navigate(Routes.projectDetail(id)) },
+                                    canRequestAds = adConsentState.canRequestAds
                                 )
                             }
 
@@ -577,14 +617,22 @@ fun BuildLedgerApp(
                                                 snackbarHostState.showSnackbar("PDF generation failed: ${err.message}")
                                             }
                                         }
-                                    }
+                                    },
+                                    canRequestAds = adConsentState.canRequestAds
                                 )
                             }
 
                             composable(Routes.PDF_PREVIEW) {
                                 PdfPreviewScreen(
                                     pdfResult = latestGeneratedPdf,
-                                    onNavigateBack = { navController.popBackStack() }
+                                    onNavigateBack = {
+                                        container.interstitialAdManager.showIfReady(
+                                            activity = context.findActivity(),
+                                            canRequestAds = adConsentState.canRequestAds,
+                                            bypassTransitionCount = true,
+                                            onContinue = { navController.popBackStack() }
+                                        )
+                                    }
                                 )
                             }
 
@@ -673,15 +721,6 @@ fun BuildLedgerApp(
                         }
                     }
                 }
-
-                // Instagram / YouTube-inspired Translucent Floating Glass Tab Bar Overlay
-                if (showTopLevelNav && !useNavigationRail) {
-                    TranslucentFloatingTabBar(
-                        currentRoute = currentRoute,
-                        onSelectRoute = ::navigateTopLevel,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                }
             }
         }
     }
@@ -759,6 +798,20 @@ fun BuildLedgerApp(
             onOpenMeasurementSheet = { showMeasurementSheet = true },
             onOpenLanguageSettings = { navController.navigate(Routes.LANGUAGE_SETTINGS) },
             onOpenNotificationSettings = { navController.navigate(Routes.NOTIFICATION_SETTINGS) },
+            isPrivacyOptionsRequired = adConsentState.isPrivacyOptionsRequired,
+            onOpenPrivacyOptions = {
+                val activity = context.findActivity()
+                if (activity != null) {
+                    container.adsConsentManager.showPrivacyOptionsForm(activity) { err ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                err ?: context.getString(R.string.settings_ad_privacy_updated)
+                            )
+                        }
+                    }
+                }
+            },
+            onOpenPrivacyPolicy = { showPrivacyPolicyDialog = true },
             onSaveProfile = { fullName, country, phone, onDone ->
                 scope.launch {
                     container.authRepository.updateProfile(fullName, country, phone)
@@ -778,6 +831,31 @@ fun BuildLedgerApp(
             onDismiss = { showAccountSheet = false }
         )
     }
+
+    if (showPrivacyPolicyDialog) {
+        PrivacyPolicyDialog(
+            isPrivacyOptionsRequired = adConsentState.isPrivacyOptionsRequired,
+            onOpenPrivacyOptions = {
+                val activity = context.findActivity()
+                if (activity != null) {
+                    container.adsConsentManager.showPrivacyOptionsForm(activity) { err ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                err ?: context.getString(R.string.settings_ad_privacy_updated)
+                            )
+                        }
+                    }
+                }
+            },
+            onDismiss = { showPrivacyPolicyDialog = false }
+        )
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -857,6 +935,7 @@ private fun TranslucentFloatingTabBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(pillBg)
                             .clickable(
@@ -867,7 +946,7 @@ private fun TranslucentFloatingTabBar(
                             .padding(vertical = 7.dp, horizontal = 2.dp)
                             .testTag("nav_${dest.route}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
                     ) {
                         Icon(
                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
