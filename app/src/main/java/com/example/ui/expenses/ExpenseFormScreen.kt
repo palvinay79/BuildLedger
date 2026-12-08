@@ -267,7 +267,7 @@ fun ExpenseFormScreen(
             ) {
                 // AI Receipt / Bill Scanner Banner
                 AiBillScannerCard(
-                    onCaptureWithCamera = ::requestCameraAndScan,
+                    onCaptureWithCamera = { requestCameraAndScan() },
                     onPickBillFromGallery = {
                         scanGalleryLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)

@@ -52,9 +52,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected as semanticsSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
@@ -344,8 +348,9 @@ fun BuildLedgerApp(
     }
 
     fun navigateTopLevel(route: String) {
-        if (route == currentRoute) return
-        val isNonCriticalTabSwitch = route != Routes.CALCULATORS && currentRoute != null
+        val activeRoute = navController.currentDestination?.route
+        if (route == activeRoute) return
+        val isNonCriticalTabSwitch = route != Routes.CALCULATORS && activeRoute != null
         if (isNonCriticalTabSwitch && adConsentState.canLoadAds) {
             container.interstitialAdManager.showIfReady(
                 activity = context.findActivity(),
@@ -372,7 +377,7 @@ fun BuildLedgerApp(
                 if (showTopLevelNav && !useNavigationRail) {
                     TranslucentFloatingTabBar(
                         currentRoute = currentRoute,
-                        onSelectRoute = ::navigateTopLevel
+                        onSelectRoute = { route -> navigateTopLevel(route) }
                     )
                 }
             },
@@ -889,6 +894,7 @@ private fun TranslucentFloatingTabBar(
     onSelectRoute: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val latestOnSelectRoute by rememberUpdatedState(onSelectRoute)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val glassSurface = if (isDark) {
         Color(0xFF0E1626).copy(alpha = 0.90f)
@@ -963,10 +969,12 @@ private fun TranslucentFloatingTabBar(
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(pillBg)
+                            .semantics { semanticsSelected = selected }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = { onSelectRoute(dest.route) }
+                                role = Role.Tab,
+                                onClick = { latestOnSelectRoute(dest.route) }
                             )
                             .padding(vertical = 7.dp, horizontal = 2.dp)
                             .testTag("nav_${dest.route}"),
