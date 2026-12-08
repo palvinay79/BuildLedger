@@ -50,13 +50,14 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val cooldownTickMillis: Long = 1000L
+    private val cooldownTickMillis: Long = 1000L,
+    initialCountry: CountryCodeOption = CountryCodeCatalog.defaultCountry
 ) : ViewModel() {
 
     val session: StateFlow<AuthSession?> = authRepository.session
     val isCheckingSession: StateFlow<Boolean> = authRepository.isCheckingSession
 
-    private val _uiState = MutableStateFlow(AuthUiState())
+    private val _uiState = MutableStateFlow(AuthUiState(selectedCountry = initialCountry))
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private var resendCooldownJob: Job? = null
@@ -364,11 +365,17 @@ class AuthViewModel(
     }
 
     companion object {
-        fun factory(authRepository: AuthRepository): ViewModelProvider.Factory =
+        fun factory(
+            authRepository: AuthRepository,
+            initialCountry: CountryCodeOption = CountryCodeCatalog.defaultCountry
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return AuthViewModel(authRepository) as T
+                    return AuthViewModel(
+                        authRepository = authRepository,
+                        initialCountry = initialCountry
+                    ) as T
                 }
             }
     }

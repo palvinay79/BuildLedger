@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.auth.CountryCodeCatalog
 import com.example.di.AppContainer
 import com.example.di.configureAppCheck
 import com.example.domain.i18n.AppLocaleManager
@@ -118,8 +119,14 @@ class MainActivity : ComponentActivity() {
                         }
 
                         session == null -> {
+                            val detectedCountry = remember {
+                                CountryCodeCatalog.detectDefaultCountry(applicationContext)
+                            }
                             val authViewModel: AuthViewModel = viewModel(
-                                factory = AuthViewModel.factory(appContainer.authRepository)
+                                factory = AuthViewModel.factory(
+                                    authRepository = appContainer.authRepository,
+                                    initialCountry = detectedCountry
+                                )
                             )
                             AuthScreen(viewModel = authViewModel)
                         }
