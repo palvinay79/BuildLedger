@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">ค่าเริ่มต้นของระบบ</string>
     <string name="settings_language_system_desc">ใช้ภาษาของอุปกรณ์ (%1$s)</string>
     <string name="settings_language_current">ภาษาปัจจุบัน</string>
-    <string name="settings_language_indian_group">ภาษาอินเดีย</string>
-    <string name="settings_language_international_group">ภาษาสากล</string>
     <string name="settings_language_preview">ตัวอย่างแบบเรียลไทม์</string>
     <string name="settings_language_changed">เปลี่ยนภาษาเป็น %1$s แล้ว</string>
     <string name="settings_language_rtl_badge">RTL</string>

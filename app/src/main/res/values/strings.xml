@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- App Identity -->
     <string name="app_name">BuildLedger: Construction</string>
     <string name="app_category">Construction Management</string>
@@ -415,4 +415,16 @@
     <string name="privacy_policy_ads_body">BuildLedger displays unobtrusive Banner, Native, and occasional Interstitial ads via Google AdMob at natural navigation points on select non-critical screens. Depending on your region and consent choices, Google AdMob may process your Android Advertising ID, approximate location (IP), and ad interaction metrics to serve and measure ads. BuildLedger never shares your construction projects, expenses, or invoices with advertisers.</string>
     <string name="privacy_policy_consent_heading">Your Consent &amp; Controls</string>
     <string name="privacy_policy_consent_body">Where required by GDPR, UK/Swiss privacy rules, or US state laws, BuildLedger uses Google\'s User Messaging Platform (UMP) to request your consent before personalized ads. You can update consent anytime under Ad Privacy Options or reset your Advertising ID in Android Settings → Google → Ads.</string>
+    <string name="privacy_policy_deletion_heading">Account &amp; Data Deletion</string>
+    <string name="privacy_policy_deletion_body">You can permanently delete your BuildLedger account and all synced cloud and device records at any time from Account Settings → Delete Account. Deletion immediately removes your projects, expenses, materials, workers, reminders, and Firebase login account.</string>
+
+    <!-- Account Deletion -->
+    <string name="settings_delete_account_title">Delete Account</string>
+    <string name="settings_delete_account_subtitle">Permanently erase your account and all synced cloud &amp; device data</string>
+    <string name="settings_delete_account_dialog_title">Permanently Delete Account?</string>
+    <string name="settings_delete_account_dialog_body">This permanently deletes your BuildLedger login (%1$s) and all synced projects, expenses, materials, workers, and reminders from Firebase Cloud and this device. This action cannot be undone.</string>
+    <string name="settings_delete_account_password_label">Confirm Your Password</string>
+    <string name="settings_delete_account_confirm_button">Delete Forever</string>
+    <string name="settings_delete_account_in_progress">Deleting…</string>
+    <string name="settings_delete_account_toggle_password">Toggle password visibility</string>
 </resources>

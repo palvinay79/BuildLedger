@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Systeemstandaard</string>
     <string name="settings_language_system_desc">Apparaattaal volgen (%1$s)</string>
     <string name="settings_language_current">Huidige taal</string>
-    <string name="settings_language_indian_group">Indiase talen</string>
-    <string name="settings_language_international_group">Internationale talen</string>
     <string name="settings_language_preview">Live voorbeeld</string>
     <string name="settings_language_changed">Taal gewijzigd naar %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

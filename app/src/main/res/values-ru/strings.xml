@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">Язык системы</string>
     <string name="settings_language_system_desc">Использовать язык устройства (%1$s)</string>
     <string name="settings_language_current">Текущий язык</string>
-    <string name="settings_language_indian_group">Индийские языки</string>
-    <string name="settings_language_international_group">Международные языки</string>
     <string name="settings_language_preview">Предпросмотр</string>
     <string name="settings_language_changed">Язык изменён на %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

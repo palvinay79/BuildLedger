@@ -88,6 +88,7 @@ interface CloudSyncEngine {
     suspend fun syncAll(): Result<String>
     suspend fun pushPendingChanges(): Result<Unit>
     suspend fun pullRemoteChanges(): Result<Unit>
+    suspend fun clearLocalUserData(uid: String)
     fun onConnectivityRestored()
 
     fun scheduleProjectUpsert(projectId: Long)
@@ -129,6 +130,7 @@ class OfflineOnlySyncEngine : CloudSyncEngine {
     override suspend fun syncAll(): Result<String> = Result.success("Local storage only")
     override suspend fun pushPendingChanges(): Result<Unit> = Result.success(Unit)
     override suspend fun pullRemoteChanges(): Result<Unit> = Result.success(Unit)
+    override suspend fun clearLocalUserData(uid: String) = Unit
     override fun onConnectivityRestored() = Unit
     override fun scheduleProjectUpsert(projectId: Long) = Unit
     override fun scheduleProjectDelete(projectSyncId: String) = Unit

@@ -91,9 +91,12 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(Unit) {
+                appContainer.adsConsentManager.gatherConsentAndInitialize(this@MainActivity)
+            }
+
+            LaunchedEffect(Unit) {
                 appContainer.repository.ensureDefaultCategories()
                 appContainer.authRepository.restoreSession()
-                appContainer.adsConsentManager.gatherConsentAndInitialize(this@MainActivity)
             }
 
             CompositionLocalProvider(

@@ -176,6 +176,56 @@ class ConstructionPdfGenerator(private val context: Context) {
         }
     }
 
+    internal fun estimateExpenseReportPageCount(
+        project: ProjectEntity?,
+        reportPeriodLabel: String,
+        expenses: List<ExpenseWithDetails>,
+        currencyCode: String
+    ): Int {
+        val totalExpenditure = expenses.sumOf { it.expense.totalAmount }
+        val totalPaid = expenses.sumOf { it.expense.paidAmount }
+        val totalUnpaid = expenses.sumOf { it.expense.unpaidAmount }
+        val estimatedBudget = project?.estimatedBudget ?: 0.0
+        val remainingBudget = estimatedBudget - totalExpenditure
+        val categoryTotals = expenses
+            .groupBy { it.displayCategoryName }
+            .map { (name, list) -> Triple(name, list.size, list.sumOf { it.expense.totalAmount }) }
+            .sortedByDescending { it.third }
+        return renderExpenseReportPass(
+            pdfDocument = null,
+            totalPagesKnown = 1,
+            reportTitle = "CONSTRUCTION EXPENSE REPORT",
+            subtitle = project?.name ?: "All Construction Projects",
+            generatedOn = Formatters.formatDate(System.currentTimeMillis()),
+            project = project,
+            reportPeriodLabel = reportPeriodLabel,
+            expenses = expenses,
+            categoryTotals = categoryTotals,
+            currencyCode = currencyCode,
+            totalExpenditure = totalExpenditure,
+            totalPaid = totalPaid,
+            totalUnpaid = totalUnpaid,
+            estimatedBudget = estimatedBudget,
+            remainingBudget = remainingBudget
+        )
+    }
+
+    internal fun estimateExpenseBillPageCount(
+        detail: ExpenseWithDetails,
+        currencyCodeOverride: String? = null
+    ): Int {
+        val refLabel = detail.expense.referenceNumber.ifBlank { "REF-${detail.expense.id}" }
+        return renderExpenseBillPass(
+            pdfDocument = null,
+            totalPagesKnown = 1,
+            billTitle = "EXPENSE BILL / PAYMENT RECORD",
+            refLabel = refLabel,
+            generatedOn = Formatters.formatDate(System.currentTimeMillis()),
+            detail = detail,
+            currencyCodeOverride = currencyCodeOverride
+        )
+    }
+
     private fun renderExpenseReportPass(
         pdfDocument: PdfDocument?,
         totalPagesKnown: Int,

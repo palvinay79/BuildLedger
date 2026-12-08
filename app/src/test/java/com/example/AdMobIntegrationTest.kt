@@ -441,4 +441,127 @@ class AdMobIntegrationTest {
         assertEquals(1, childReceivedDown)
         disabledEvent.recycle()
     }
+
+    @Test
+    fun googlePlayPolicyPermissionsAndMetadataCompliance() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertTrue("App name must be <= 30 chars for Google Play: '$appName'", appName.length <= 30)
+
+        val pkgInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        val permissions = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        val restrictedPermissions = listOf(
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            "android.permission.USE_EXACT_ALARM",
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.QUERY_ALL_PACKAGES"
+        )
+        for (perm in restrictedPermissions) {
+            assertFalse("Restricted/unnecessary permission should not be declared: $perm", permissions.contains(perm))
+        }
+    }
+
+    @Test
+    fun consentRevocationHidesAdsClearsPreloadedInterstitialAndTracksPrivacyOptionsStatus() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val consentGateway = FakeConsentGateway(
+            initialCanRequest = false,
+            initialPrivacyRequired = false,
+            gatherResult = ConsentCheckResult(
+                canRequestAds = true,
+                isPrivacyOptionsRequired = true
+            ),
+            privacyOptionsResult = ConsentCheckResult(
+                canRequestAds = false,
+                isPrivacyOptionsRequired = true,
+                errorMessage = null
+            )
+        )
+        val consentManager = AdsConsentManager(
+            appContext = context,
+            gateway = consentGateway,
+            ioDispatcher = UnconfinedTestDispatcher()
+        )
+
+        // Before consent check: privacy options hidden and ads cannot load
+        assertFalse(consentManager.state.value.isPrivacyOptionsRequired)
+        assertFalse(consentManager.state.value.canLoadAds)
+
+        // After UMP grants consent in a regulated region: SDK initializes, ads can load, privacy options shown
+        consentManager.gatherConsentAndInitialize(activity)
+        assertTrue(consentManager.state.value.canRequestAds)
+        assertTrue(consentManager.state.value.isSdkInitialized)
+        assertTrue(consentManager.state.value.canLoadAds)
+        assertTrue(consentManager.state.value.isPrivacyOptionsRequired)
+
+        // Preload an interstitial while consent is granted
+        val interstitialGateway = FakeInterstitialGateway()
+        val interstitialManager = InterstitialAdManager(
+            appContext = context,
+            gateway = interstitialGateway
+        )
+        interstitialManager.preload(canRequestAds = consentManager.state.value.canLoadAds)
+        assertTrue(interstitialManager.isAdReady)
+
+        // User reopens Privacy Options and revokes ad consent
+        consentManager.showPrivacyOptionsForm(activity)
+        assertFalse(consentManager.state.value.canRequestAds)
+        assertFalse(consentManager.state.value.canLoadAds)
+        assertTrue(consentManager.state.value.isPrivacyOptionsRequired)
+
+        // Clearing preloaded ad drops cached interstitial immediately
+        interstitialManager.clearPreloadedAd()
+        assertFalse(interstitialManager.isAdReady)
+
+        // When region does not require privacy options, privacy options entry stays hidden
+        consentGateway.privacyOptionsResult = ConsentCheckResult(
+            canRequestAds = true,
+            isPrivacyOptionsRequired = false
+        )
+        consentManager.showPrivacyOptionsForm(activity)
+        assertFalse(consentManager.state.value.isPrivacyOptionsRequired)
+        assertTrue(consentManager.state.value.canLoadAds)
+    }
+
+    @Test
+    fun canLoadAdsRemainsFalseUntilMobileAdsSdkFinishesInitializing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var pendingInitCallback: (() -> Unit)? = null
+        val deferredInitGateway = object : AdsConsentGateway {
+            override fun currentCanRequestAds(): Boolean = false
+            override fun currentPrivacyOptionsRequired(): Boolean = false
+            override fun gatherConsent(activity: Activity, onComplete: (ConsentCheckResult) -> Unit) {
+                onComplete(ConsentCheckResult(canRequestAds = true, isPrivacyOptionsRequired = true))
+            }
+            override fun showPrivacyOptionsForm(activity: Activity, onDismissed: (ConsentCheckResult) -> Unit) {
+                onDismissed(ConsentCheckResult(canRequestAds = true, isPrivacyOptionsRequired = true))
+            }
+            override fun initializeMobileAds(onInitialized: () -> Unit) {
+                pendingInitCallback = onInitialized
+            }
+        }
+        val manager = AdsConsentManager(
+            appContext = context,
+            gateway = deferredInitGateway,
+            ioDispatcher = UnconfinedTestDispatcher()
+        )
+
+        manager.gatherConsentAndInitialize(activity)
+        assertTrue(manager.state.value.canRequestAds)
+        assertFalse(manager.state.value.isSdkInitialized)
+        assertFalse("Ads must not load before MobileAds.initialize() completes", manager.state.value.canLoadAds)
+
+        pendingInitCallback?.invoke()
+        assertTrue(manager.state.value.isSdkInitialized)
+        assertTrue(manager.state.value.canLoadAds)
+    }
 }

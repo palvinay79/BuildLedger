@@ -61,6 +61,9 @@ interface ProjectDao {
     @Query("DELETE FROM projects WHERE syncStatus = :syncedStatus")
     suspend fun deleteAllSyncedProjects(syncedStatus: String = SyncStatus.SYNCED)
 
+    @Query("DELETE FROM projects")
+    suspend fun deleteAllProjects()
+
     @Query("UPDATE projects SET syncStatus = :pendingStatus")
     suspend fun markAllProjectsForMigration(pendingStatus: String = SyncStatus.PENDING_UPLOAD)
 }
@@ -117,6 +120,9 @@ interface SupplierDao {
 
     @Update
     suspend fun updateSupplier(supplier: SupplierEntity)
+
+    @Query("DELETE FROM suppliers")
+    suspend fun deleteAllSuppliers()
 }
 
 @Dao

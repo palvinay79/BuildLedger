@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">لغة النظام الافتراضية</string>
     <string name="settings_language_system_desc">اتّباع لغة الجهاز (%1$s)</string>
     <string name="settings_language_current">اللغة الحالية</string>
-    <string name="settings_language_indian_group">اللغات الهندية</string>
-    <string name="settings_language_international_group">اللغات العالمية</string>
     <string name="settings_language_preview">معاينة مباشرة</string>
     <string name="settings_language_changed">تم تغيير اللغة إلى %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

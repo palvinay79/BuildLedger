@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Lalai Sistem</string>
     <string name="settings_language_system_desc">Ikut bahasa peranti (%1$s)</string>
     <string name="settings_language_current">Bahasa Semasa</string>
-    <string name="settings_language_indian_group">Bahasa India</string>
-    <string name="settings_language_international_group">Bahasa Antarabangsa</string>
     <string name="settings_language_preview">Pratonton Langsung</string>
     <string name="settings_language_changed">Bahasa ditukar kepada %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

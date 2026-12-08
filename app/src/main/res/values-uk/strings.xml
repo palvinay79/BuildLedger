@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Системна за замовчуванням</string>
     <string name="settings_language_system_desc">Мова пристрою (%1$s)</string>
     <string name="settings_language_current">Поточна мова</string>
-    <string name="settings_language_indian_group">Індійські мови</string>
-    <string name="settings_language_international_group">Міжнародні мови</string>
     <string name="settings_language_preview">Попередній перегляд</string>
     <string name="settings_language_changed">Мову змінено на %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

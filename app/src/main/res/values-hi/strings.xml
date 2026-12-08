@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">सिस्टम डिफ़ॉल्ट</string>
     <string name="settings_language_system_desc">डिवाइस भाषा का पालन करें (%1$s)</string>
     <string name="settings_language_current">वर्तमान भाषा</string>
-    <string name="settings_language_indian_group">भारतीय भाषाएं</string>
-    <string name="settings_language_international_group">अंतर्राष्ट्रीय भाषाएं</string>
     <string name="settings_language_preview">लाइव पूर्वावलोकन</string>
     <string name="settings_language_changed">भाषा %1$s में बदल गई</string>
     <string name="settings_language_rtl_badge">RTL</string>

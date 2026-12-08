@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">システム既定</string>
     <string name="settings_language_system_desc">端末の言語に従う（%1$s）</string>
     <string name="settings_language_current">現在の言語</string>
-    <string name="settings_language_indian_group">インドの言語</string>
-    <string name="settings_language_international_group">世界の言語</string>
     <string name="settings_language_preview">ライブプレビュー</string>
     <string name="settings_language_changed">言語を %1$s に変更しました</string>
     <string name="settings_language_rtl_badge">RTL</string>

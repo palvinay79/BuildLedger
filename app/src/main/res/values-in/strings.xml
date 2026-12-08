@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Default Sistem</string>
     <string name="settings_language_system_desc">Ikuti bahasa perangkat (%1$s)</string>
     <string name="settings_language_current">Bahasa Saat Ini</string>
-    <string name="settings_language_indian_group">Bahasa India</string>
-    <string name="settings_language_international_group">Bahasa Internasional</string>
     <string name="settings_language_preview">Pratinjau Langsung</string>
     <string name="settings_language_changed">Bahasa diubah ke %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

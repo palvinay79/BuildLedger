@@ -128,6 +128,15 @@ class InterstitialAdManager(
     val isAdReady: Boolean
         get() = loadedAd != null
 
+    /**
+     * Immediately discards any cached interstitial ad (for example, if the user withdraws
+     * consent via UMP Privacy Options).
+     */
+    fun clearPreloadedAd() {
+        loadedAd = null
+        isLoading = false
+    }
+
     fun preload(
         canRequestAds: Boolean,
         adUnitId: String = AdConfig.current().interstitialAdUnitId

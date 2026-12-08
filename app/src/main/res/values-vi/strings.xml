@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Mặc định hệ thống</string>
     <string name="settings_language_system_desc">Theo ngôn ngữ thiết bị (%1$s)</string>
     <string name="settings_language_current">Ngôn ngữ hiện tại</string>
-    <string name="settings_language_indian_group">Ngôn ngữ Ấn Độ</string>
-    <string name="settings_language_international_group">Ngôn ngữ quốc tế</string>
     <string name="settings_language_preview">Xem trước trực tiếp</string>
     <string name="settings_language_changed">Đã chuyển ngôn ngữ sang %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

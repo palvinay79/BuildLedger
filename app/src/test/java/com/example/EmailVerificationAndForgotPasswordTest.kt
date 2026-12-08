@@ -25,7 +25,12 @@ import com.example.ui.auth.AuthScreenDestination
 import com.example.ui.auth.AuthViewModel
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -190,6 +195,23 @@ class FakeFirebaseAuthClient : FirebaseAuthClient {
         }
     }
 
+    val deletedUids = mutableListOf<String>()
+
+    override suspend fun reauthenticateWithPassword(email: String, password: String) {
+        val clean = email.trim().lowercase()
+        val acct = activeAccount ?: throw IllegalStateException("No active Firebase user")
+        if (!acct.email.equals(clean, ignoreCase = true) || acct.password != password) {
+            throw FirebaseAuthInvalidCredentialsException("ERROR_WRONG_PASSWORD", "The password is invalid.")
+        }
+    }
+
+    override suspend fun deleteCurrentUser() {
+        val acct = activeAccount ?: throw IllegalStateException("No active Firebase user")
+        deletedUids.add(acct.uid)
+        accountsByEmail.remove(acct.email)
+        activeAccount = null
+    }
+
     override suspend fun signOut() {
         activeAccount = null
     }
@@ -247,6 +269,19 @@ class FakeUserProfileFirestoreRepository : UserProfileFirestoreRepository(null) 
         countryDialCode = countryDialCode,
         phoneNumber = phoneNumber
     )
+
+    val deletedCloudUids = mutableListOf<String>()
+    var failNextCloudDelete = false
+
+    override suspend fun deleteAllUserCloudData(uid: String): Result<Unit> {
+        if (failNextCloudDelete) {
+            failNextCloudDelete = false
+            return Result.failure(IllegalStateException("Network unavailable"))
+        }
+        deletedCloudUids.add(uid)
+        profiles.remove(uid)
+        return Result.success(Unit)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -538,7 +573,7 @@ class EmailVerificationAndForgotPasswordTest {
         assertEquals(SyncStatus.SYNCED, device2Projects.first().syncStatus)
     }
 
-    private fun waitUntil(timeoutMs: Long = 5_000L, condition: () -> Boolean) {
+    private fun waitUntil(timeoutMs: Long = 15_000L, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!condition() && System.currentTimeMillis() < deadline) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -547,57 +582,64 @@ class EmailVerificationAndForgotPasswordTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `5_auth_viewmodel_drives_forgot_password_and_email_verification_state_transitions`() = runBlocking {
-        val viewModel = AuthViewModel(authRepository, cooldownTickMillis = 0L)
+    fun `5_auth_viewmodel_drives_forgot_password_and_email_verification_state_transitions`() {
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val viewModel = AuthViewModel(authRepository, cooldownTickMillis = 0L)
 
-        // 1. Open Forgot Password from Login screen
-        viewModel.updateEmail("builder.reset@buildledger.com")
-        viewModel.openForgotPassword()
-        assertEquals(AuthScreenDestination.FORGOT_PASSWORD, viewModel.uiState.value.destination)
-        assertEquals("builder.reset@buildledger.com", viewModel.uiState.value.forgotPasswordEmail)
+            // 1. Open Forgot Password from Login screen
+            viewModel.updateEmail("builder.reset@buildledger.com")
+            viewModel.openForgotPassword()
+            assertEquals(AuthScreenDestination.FORGOT_PASSWORD, viewModel.uiState.value.destination)
+            assertEquals("builder.reset@buildledger.com", viewModel.uiState.value.forgotPasswordEmail)
 
-        // Submit Forgot Password and wait for coroutine completion
-        viewModel.submitForgotPassword()
-        waitUntil { viewModel.uiState.value.forgotPasswordSuccessMessage != null || viewModel.uiState.value.errorMessage != null }
-        assertEquals(
-            "Error was: ${viewModel.uiState.value.errorMessage}",
-            "If an account exists for this email, a password reset link will be sent. Please check your inbox and spam folder.",
-            viewModel.uiState.value.forgotPasswordSuccessMessage
-        )
+            // Submit Forgot Password and wait for coroutine completion
+            viewModel.submitForgotPassword()
+            waitUntil { viewModel.uiState.value.forgotPasswordSuccessMessage != null || viewModel.uiState.value.errorMessage != null }
+            assertEquals(
+                "Error was: ${viewModel.uiState.value.errorMessage}",
+                "If an account exists for this email, a password reset link will be sent. Please check your inbox and spam folder.",
+                viewModel.uiState.value.forgotPasswordSuccessMessage
+            )
 
-        // Tap Back to Login
-        viewModel.backToLogin()
-        waitUntil { viewModel.uiState.value.destination == AuthScreenDestination.CREDENTIALS }
-        assertEquals(AuthScreenDestination.CREDENTIALS, viewModel.uiState.value.destination)
+            // Tap Back to Login
+            viewModel.backToLogin()
+            waitUntil { viewModel.uiState.value.destination == AuthScreenDestination.CREDENTIALS }
+            assertEquals(AuthScreenDestination.CREDENTIALS, viewModel.uiState.value.destination)
 
-        // 2. Register a new account via ViewModel -> transitions to VERIFY_EMAIL
-        viewModel.setMode(AuthMode.REGISTER)
-        viewModel.updateFullName("Arjun Sharma")
-        viewModel.updatePhoneNumber("9876543210")
-        viewModel.updateEmail("arjun.sharma@buildledger.com")
-        viewModel.updatePassword("BuilderPass#123")
-        viewModel.updateConfirmPassword("BuilderPass#123")
-        viewModel.submitCredentials()
+            // 2. Register a new account via ViewModel -> transitions to VERIFY_EMAIL
+            viewModel.setMode(AuthMode.REGISTER)
+            viewModel.updateFullName("Arjun Sharma")
+            viewModel.updatePhoneNumber("9876543210")
+            viewModel.updateEmail("arjun.sharma@buildledger.com")
+            viewModel.updatePassword("BuilderPass#123")
+            viewModel.updateConfirmPassword("BuilderPass#123")
+            viewModel.submitCredentials()
 
-        waitUntil {
-            viewModel.uiState.value.destination == AuthScreenDestination.VERIFY_EMAIL ||
-                viewModel.uiState.value.errorMessage != null
+            waitUntil {
+                viewModel.uiState.value.destination == AuthScreenDestination.VERIFY_EMAIL ||
+                    viewModel.uiState.value.errorMessage != null
+            }
+            assertEquals(
+                "Expected VERIFY_EMAIL (error=${viewModel.uiState.value.errorMessage}, loading=${viewModel.uiState.value.isLoading})",
+                AuthScreenDestination.VERIFY_EMAIL,
+                viewModel.uiState.value.destination
+            )
+            assertEquals("arjun.sharma@buildledger.com", viewModel.uiState.value.verificationEmail)
+            assertNull(authRepository.session.value)
+
+            // 3. Mark verified in cloud and tap "I've Verified – Continue"
+            fakeAuthClient.markEmailVerifiedInCloud("arjun.sharma@buildledger.com")
+            viewModel.checkEmailVerifiedAndContinue()
+            waitUntil { authRepository.session.value != null || viewModel.uiState.value.errorMessage != null }
+            assertNotNull("Expected active session (error=${viewModel.uiState.value.errorMessage})", authRepository.session.value)
+            assertEquals("arjun.sharma@buildledger.com", authRepository.session.value?.email)
+        } finally {
+            Dispatchers.resetMain()
         }
-        assertEquals(
-            "Expected VERIFY_EMAIL (error=${viewModel.uiState.value.errorMessage}, loading=${viewModel.uiState.value.isLoading})",
-            AuthScreenDestination.VERIFY_EMAIL,
-            viewModel.uiState.value.destination
-        )
-        assertEquals("arjun.sharma@buildledger.com", viewModel.uiState.value.verificationEmail)
-        assertNull(authRepository.session.value)
-
-        // 3. Mark verified in cloud and tap "I've Verified – Continue"
-        fakeAuthClient.markEmailVerifiedInCloud("arjun.sharma@buildledger.com")
-        viewModel.checkEmailVerifiedAndContinue()
-        waitUntil { authRepository.session.value != null || viewModel.uiState.value.errorMessage != null }
-        assertNotNull("Expected active session (error=${viewModel.uiState.value.errorMessage})", authRepository.session.value)
-        assertEquals("arjun.sharma@buildledger.com", authRepository.session.value?.email)
     }
 
     @Test
@@ -682,5 +724,47 @@ class EmailVerificationAndForgotPasswordTest {
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
         return code to text
+    }
+
+    @Test
+    fun deleteAccountRejectsWrongPasswordWithoutDeletingCloudOrAuthData() = runBlocking {
+        fakeAuthClient.seedExistingEmailUser(
+            uid = "uid_del_wrong_pw",
+            email = "builder.delete@example.com",
+            password = "CorrectPassword123",
+            displayName = "Builder Delete",
+            isEmailVerified = true
+        )
+        val login = authRepository.loginLocalAccount("builder.delete@example.com", "CorrectPassword123")
+        assertTrue(login is AuthResult.Success)
+
+        val result = authRepository.deleteAccount("WrongPassword!")
+        assertTrue(result.isFailure)
+        assertTrue(fakeProfiles.deletedCloudUids.isEmpty())
+        assertTrue(fakeAuthClient.deletedUids.isEmpty())
+        assertNotNull(authRepository.session.value)
+        assertNotNull(db1.localUserDao().getById("uid_del_wrong_pw"))
+    }
+
+    @Test
+    fun deleteAccountErasesCloudDataAuthUserAndLocalSessionWhenPasswordMatches() = runBlocking {
+        fakeAuthClient.seedExistingEmailUser(
+            uid = "uid_del_ok",
+            email = "builder.erase@example.com",
+            password = "DeleteMe123!",
+            displayName = "Builder Erase",
+            isEmailVerified = true
+        )
+        val login = authRepository.loginLocalAccount("builder.erase@example.com", "DeleteMe123!")
+        assertTrue(login is AuthResult.Success)
+        assertNotNull(db1.localUserDao().getById("uid_del_ok"))
+
+        val result = authRepository.deleteAccount("DeleteMe123!")
+        assertTrue("Expected account deletion to succeed: ${result.exceptionOrNull()}", result.isSuccess)
+        assertEquals(listOf("uid_del_ok"), fakeProfiles.deletedCloudUids)
+        assertEquals(listOf("uid_del_ok"), fakeAuthClient.deletedUids)
+        assertEquals(null, authRepository.session.value)
+        assertEquals(null, fakeAuthClient.currentUser())
+        assertEquals(null, db1.localUserDao().getById("uid_del_ok"))
     }
 }

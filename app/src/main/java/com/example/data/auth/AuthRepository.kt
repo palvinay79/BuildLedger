@@ -8,9 +8,11 @@ import com.example.data.repository.ThemePreferencesRepository
 import com.example.data.sync.CloudSyncEngine
 import com.example.domain.calculator.MeasurementUnit
 import com.google.firebase.Firebase
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -74,6 +76,8 @@ interface FirebaseAuthClient {
     suspend fun sendEmailVerification()
     suspend fun reloadCurrentUser(): FirebaseUserSnapshot?
     suspend fun sendPasswordResetEmail(email: String)
+    suspend fun reauthenticateWithPassword(email: String, password: String)
+    suspend fun deleteCurrentUser()
     suspend fun signOut()
 }
 
@@ -125,6 +129,19 @@ class DefaultFirebaseAuthClient : FirebaseAuthClient {
 
     override suspend fun sendPasswordResetEmail(email: String) {
         com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email).await()
+    }
+
+    override suspend fun reauthenticateWithPassword(email: String, password: String) {
+        val user = Firebase.auth.currentUser
+            ?: throw IllegalStateException("No active Firebase user found.")
+        val credential = EmailAuthProvider.getCredential(email, password)
+        user.reauthenticate(credential).await()
+    }
+
+    override suspend fun deleteCurrentUser() {
+        val user = Firebase.auth.currentUser
+            ?: throw IllegalStateException("No active Firebase user found.")
+        user.delete().await()
     }
 
     override suspend fun signOut() {
@@ -826,6 +843,69 @@ class AuthRepository(
             runCatching {
                 firestoreProfiles.updatePreferredMeasurementUnit(activeUid, unit.name)
             }
+        }
+    }
+
+    /**
+     * Permanently deletes the signed-in user's account and all associated cloud & local data
+     * in compliance with Google Play's Account Deletion policy:
+     * 1. Verifies the user's current password via Firebase re-authentication before touching any data.
+     * 2. Deletes all Firestore subcollections under `/users/{uid}/...` and `/users/{uid}`.
+     * 3. Deletes the Firebase Authentication account.
+     * 4. Wipes local Room cache, local user profile, and active session state.
+     */
+    suspend fun deleteAccount(password: String): Result<Unit> {
+        val currentSession = _session.value
+            ?: return Result.failure(IllegalStateException("You must be signed in to delete your account."))
+        if (password.isBlank()) {
+            return Result.failure(IllegalArgumentException("Please enter your password to confirm account deletion."))
+        }
+
+        val currentUser = runCatching { firebaseAuthClient.currentUser() }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Your session expired. Please sign in again and retry."))
+        val uid = currentUser.uid
+        val email = currentUser.email.ifBlank { currentSession.email }.trim().lowercase(Locale.US)
+        if (email.isBlank()) {
+            return Result.failure(IllegalStateException("Account email is missing. Please sign in again."))
+        }
+
+        return try {
+            // Step 1: Verify password & refresh auth token before modifying any cloud/local data
+            firebaseAuthClient.reauthenticateWithPassword(email, password)
+
+            // Step 2: Delete all user-owned Firestore documents while still authenticated as owner
+            firestoreProfiles.deleteAllUserCloudData(uid).getOrThrow()
+
+            // Step 3: Delete Firebase Authentication account
+            firebaseAuthClient.deleteCurrentUser()
+
+            // Step 4: Clean up local cache, credentials, and active session state
+            withContext(NonCancellable) {
+                _pendingVerificationEmail.value = null
+                runCatching { syncEngine?.clearLocalUserData(uid) }
+                runCatching { localUserDao.deleteById(uid) }
+                runCatching { preferences.setActiveLocalUserId(null) }
+                runCatching { firebaseAuthClient.signOut() }
+                syncEngine?.setAuthenticatedUser(null, isGoogleAccount = false)
+                _session.value = null
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            Result.failure(IllegalArgumentException("Incorrect password. Please try again."))
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
+            Result.failure(IllegalStateException("For security, please sign out, sign back in, and try deleting your account again."))
+        } catch (e: Exception) {
+            Log.w("Auth", "Account deletion failed for $uid", e)
+            Result.failure(
+                IllegalStateException(
+                    mapFirebaseAuthErrorMessage(
+                        e,
+                        "Could not delete your account right now. Please check your internet connection and try again."
+                    )
+                )
+            )
         }
     }
 

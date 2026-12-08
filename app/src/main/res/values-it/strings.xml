@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Predefinita di sistema</string>
     <string name="settings_language_system_desc">Segui la lingua del dispositivo (%1$s)</string>
     <string name="settings_language_current">Lingua attuale</string>
-    <string name="settings_language_indian_group">Lingue indiane</string>
-    <string name="settings_language_international_group">Lingue internazionali</string>
     <string name="settings_language_preview">Anteprima dal vivo</string>
     <string name="settings_language_changed">Lingua cambiata in %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

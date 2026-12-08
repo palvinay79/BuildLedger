@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">پیش‌فرض سیستم</string>
     <string name="settings_language_system_desc">پیروی از زبان دستگاه (%1$s)</string>
     <string name="settings_language_current">زبان فعلی</string>
-    <string name="settings_language_indian_group">زبان‌های هندی</string>
-    <string name="settings_language_international_group">زبان‌های بین‌المللی</string>
     <string name="settings_language_preview">پیش‌نمایش زنده</string>
     <string name="settings_language_changed">زبان به %1$s تغییر یافت</string>
     <string name="settings_language_rtl_badge">RTL</string>

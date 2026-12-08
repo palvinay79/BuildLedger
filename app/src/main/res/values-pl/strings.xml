@@ -58,8 +58,6 @@
     <string name="settings_language_system_default">Domyślny systemu</string>
     <string name="settings_language_system_desc">Użyj języka urządzenia (%1$s)</string>
     <string name="settings_language_current">Bieżący język</string>
-    <string name="settings_language_indian_group">Języki indyjskie</string>
-    <string name="settings_language_international_group">Języki międzynarodowe</string>
     <string name="settings_language_preview">Podgląd na żywo</string>
     <string name="settings_language_changed">Zmieniono język na %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

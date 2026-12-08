@@ -36,6 +36,9 @@ import com.example.data.local.WorkerPaymentType
 import com.example.data.local.WorkerRoleType
 import com.example.data.repository.NotificationSettings
 import com.example.data.repository.NotificationSettingsRepository
+import com.example.domain.notifications.LocalNotificationPublisher
+import com.example.domain.notifications.NotificationWorkScheduler
+import com.example.domain.notifications.ReminderScheduler
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
@@ -219,6 +222,35 @@ class FirestoreCloudSyncEngine(
                 )
             }
         }
+    }
+
+    override suspend fun clearLocalUserData(uid: String) = syncMutex.withLock {
+        activeSessionUid = null
+        pendingLegacyUidToMigrate = null
+        runCatching { projectDao.deleteAllProjects() }
+        runCatching { database.supplierDao().deleteAllSuppliers() }
+        runCatching {
+            for (cat in categoryDao.getCustomCategoriesOnce()) {
+                categoryDao.deleteCategory(cat)
+            }
+        }
+        runCatching {
+            for (cur in customCurrencyDao.getAllOnce()) {
+                customCurrencyDao.deleteByCode(cur.code)
+            }
+        }
+        if (uid.isNotBlank()) {
+            val existingReminders = runCatching { reminderDao.getAllForUserOnce(uid) }.getOrDefault(emptyList())
+            runCatching { ReminderScheduler(appContext).cancelAll(existingReminders) }
+            runCatching { LocalNotificationPublisher(appContext).cancelAll() }
+            runCatching { NotificationWorkScheduler.cancelAllChecks(appContext) }
+            runCatching { notificationSettingsRepository.setActiveNotificationUserId(null) }
+            runCatching { reminderDao.deleteAllForUser(uid) }
+            runCatching { notificationDao.hardDeleteAllForUser(uid) }
+            runCatching { database.alertConditionStateDao().deleteAllForUser(uid) }
+        }
+        runCatching { syncMetaPrefs.edit().clear().apply() }
+        _status.value = CloudSyncStatus(state = CloudSyncState.IDLE, summary = "")
     }
 
     override fun onConnectivityRestored() {

@@ -48,9 +48,16 @@ All data transmitted between BuildLedger, Firebase Authentication, Cloud Firesto
 
 ---
 
-## 5. Data Retention & Deletion
+## 5. Data Retention & Account Deletion
 
-Your project and account data remain stored while your account is active. You may delete individual projects, expenses, materials, workers, or reminders directly inside the app at any time. To request complete account and cloud data deletion, contact the developer using the support email listed on the Google Play Store listing.
+Your project and account data remain stored while your account is active. You may delete individual projects, expenses, materials, workers, or reminders directly inside the app at any time.
+
+To permanently delete your entire BuildLedger account and all associated cloud and device data directly inside the app:
+1. Open **BuildLedger** and tap your profile avatar to open **Account Settings**.
+2. Tap **Delete Account** and confirm with your account password.
+3. BuildLedger immediately deletes your Firebase Authentication account, all cloud records stored under `/users/{uid}` in Cloud Firestore (projects, expenses, materials, workers, attendance, payments, custom categories, custom currencies, reminders, notifications, and settings), and all locally cached records on your device.
+
+If you no longer have access to the app, you may also request full account and data deletion by contacting the developer email listed on the Google Play Store listing.
 
 ---
 

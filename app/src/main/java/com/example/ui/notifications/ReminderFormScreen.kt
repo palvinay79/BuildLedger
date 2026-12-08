@@ -101,8 +101,9 @@ fun ReminderFormScreen(
     var showTimePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(reminderId) {
-        if (isEditing && !initialized) {
-            val existing = viewModel.getReminderOnce(reminderId!!)
+        val editId = reminderId
+        if (editId != null && !initialized) {
+            val existing = viewModel.getReminderOnce(editId)
             if (existing != null) {
                 title = existing.title
                 description = existing.description

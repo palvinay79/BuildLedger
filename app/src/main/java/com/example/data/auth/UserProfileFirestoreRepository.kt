@@ -253,4 +253,54 @@ open class UserProfileFirestoreRepository(context: Context? = null) {
             Result.failure(e)
         }
     }
+
+    /**
+     * Permanently deletes all user-scoped Firestore subcollections under `/users/{uid}/...`
+     * followed by the `/users/{uid}` profile document itself, in compliance with Google Play's
+     * Account Deletion policy.
+     */
+    open suspend fun deleteAllUserCloudData(uid: String): Result<Unit> {
+        if (uid.isBlank()) return Result.failure(IllegalArgumentException("Missing user ID"))
+        val userDoc = db.collection("users").document(uid)
+        return try {
+            for (subcollection in USER_SUBCOLLECTIONS) {
+                val snapshot = userDoc.collection(subcollection).get().await()
+                val docs = snapshot.documents
+                if (docs.isNotEmpty()) {
+                    for (chunk in docs.chunked(DELETE_BATCH_LIMIT)) {
+                        val batch = db.batch()
+                        for (doc in chunk) {
+                            batch.delete(doc.reference)
+                        }
+                        batch.commit().await()
+                    }
+                }
+            }
+            userDoc.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    companion object {
+        private const val DELETE_BATCH_LIMIT = 400
+        private val USER_SUBCOLLECTIONS = listOf(
+            "projects",
+            "expenses",
+            "materials",
+            "material_transactions",
+            "workers",
+            "worker_attendance",
+            "worker_payments",
+            "custom_categories",
+            "custom_currencies",
+            "reminders",
+            "notifications",
+            "notification_settings"
+        )
+    }
 }

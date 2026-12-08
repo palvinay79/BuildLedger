@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">跟随系统</string>
     <string name="settings_language_system_desc">跟随设备语言（%1$s）</string>
     <string name="settings_language_current">当前语言</string>
-    <string name="settings_language_indian_group">印度语言</string>
-    <string name="settings_language_international_group">国际语言</string>
     <string name="settings_language_preview">实时预览</string>
     <string name="settings_language_changed">语言已切换为 %1$s</string>
     <string name="settings_language_rtl_badge">RTL</string>

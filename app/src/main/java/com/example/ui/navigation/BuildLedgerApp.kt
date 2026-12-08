@@ -110,6 +110,7 @@ import com.example.ui.reports.ReportsScreen
 import com.example.ui.reports.ReportsViewModel
 import com.example.ui.settings.AccountSettingsSheet
 import com.example.ui.settings.CurrencySwitcherSheet
+import com.example.ui.settings.DeleteAccountDialog
 import com.example.ui.settings.LanguageSettingsScreen
 import com.example.ui.settings.MeasurementUnitSheet
 import com.example.ui.settings.PrivacyPolicyDialog
@@ -198,8 +199,10 @@ fun BuildLedgerApp(
     }
 
     androidx.compose.runtime.LaunchedEffect(adConsentState.canRequestAds, adConsentState.isSdkInitialized) {
-        if (adConsentState.canRequestAds && adConsentState.isSdkInitialized) {
+        if (adConsentState.canLoadAds) {
             container.interstitialAdManager.preload(canRequestAds = true)
+        } else if (!adConsentState.canRequestAds) {
+            container.interstitialAdManager.clearPreloadedAd()
         }
     }
 
@@ -241,6 +244,7 @@ fun BuildLedgerApp(
     var showMeasurementSheet by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     val dashState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val unreadNotificationCount by container.notificationRepository
         .observeUnreadCount(session.uid)
@@ -342,10 +346,10 @@ fun BuildLedgerApp(
     fun navigateTopLevel(route: String) {
         if (route == currentRoute) return
         val isNonCriticalTabSwitch = route != Routes.CALCULATORS && currentRoute != null
-        if (isNonCriticalTabSwitch && adConsentState.canRequestAds) {
+        if (isNonCriticalTabSwitch && adConsentState.canLoadAds) {
             container.interstitialAdManager.showIfReady(
                 activity = context.findActivity(),
-                canRequestAds = true,
+                canRequestAds = adConsentState.canLoadAds,
                 bypassTransitionCount = false,
                 onContinue = { performTopLevelNavigation(route) }
             )
@@ -434,7 +438,7 @@ fun BuildLedgerApp(
                                     onOpenExpenseDetail = { id -> navController.navigate(Routes.expenseDetail(id)) },
                                     unreadNotificationCount = unreadNotificationCount,
                                     onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
-                                    canRequestAds = adConsentState.canRequestAds
+                                    canRequestAds = adConsentState.canLoadAds
                                 )
                             }
 
@@ -445,7 +449,7 @@ fun BuildLedgerApp(
                                     onCreateProject = { navController.navigate(Routes.projectForm()) },
                                     onEditProject = { id -> navController.navigate(Routes.projectForm(id)) },
                                     onOpenProjectDetail = { id -> navController.navigate(Routes.projectDetail(id)) },
-                                    canRequestAds = adConsentState.canRequestAds
+                                    canRequestAds = adConsentState.canLoadAds
                                 )
                             }
 
@@ -618,7 +622,7 @@ fun BuildLedgerApp(
                                             }
                                         }
                                     },
-                                    canRequestAds = adConsentState.canRequestAds
+                                    canRequestAds = adConsentState.canLoadAds
                                 )
                             }
 
@@ -628,7 +632,7 @@ fun BuildLedgerApp(
                                     onNavigateBack = {
                                         container.interstitialAdManager.showIfReady(
                                             activity = context.findActivity(),
-                                            canRequestAds = adConsentState.canRequestAds,
+                                            canRequestAds = adConsentState.canLoadAds,
                                             bypassTransitionCount = true,
                                             onContinue = { navController.popBackStack() }
                                         )
@@ -828,7 +832,28 @@ fun BuildLedgerApp(
                     onSignOut()
                 }
             },
+            onRequestDeleteAccount = { showDeleteAccountDialog = true },
             onDismiss = { showAccountSheet = false }
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        DeleteAccountDialog(
+            accountEmail = session.email,
+            onConfirmDelete = { password, onResult ->
+                scope.launch {
+                    val result = container.authRepository.deleteAccount(password)
+                    result.onSuccess {
+                        container.notificationRepository.onUserSessionEnded(session.uid)
+                        showDeleteAccountDialog = false
+                        onResult(null)
+                        onSignOut()
+                    }.onFailure { err ->
+                        onResult(err.message ?: context.getString(R.string.error_could_not_update_profile))
+                    }
+                }
+            },
+            onDismiss = { showDeleteAccountDialog = false }
         )
     }
 

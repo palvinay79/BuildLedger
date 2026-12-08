@@ -54,8 +54,6 @@
     <string name="settings_language_system_default">시스템 기본값</string>
     <string name="settings_language_system_desc">기기 언어 따르기 (%1$s)</string>
     <string name="settings_language_current">현재 언어</string>
-    <string name="settings_language_indian_group">인도 언어</string>
-    <string name="settings_language_international_group">국제 언어</string>
     <string name="settings_language_preview">실시간 미리보기</string>
     <string name="settings_language_changed">언어가 %1$s(으)로 변경되었습니다</string>
     <string name="settings_language_rtl_badge">RTL</string>
